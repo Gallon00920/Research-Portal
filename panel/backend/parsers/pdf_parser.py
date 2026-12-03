@@ -36,6 +36,7 @@ from pathlib import Path
 from typing import Any
 
 from .common import attach_captions, build_exhibits, guess_language, is_caption
+from .pdf_review import review as claude_review
 
 try:
     import pymupdf as fitz  # type: ignore
@@ -168,9 +169,33 @@ class PdfParser:
                 self._parse_slide(page, pno, lines_by_page[pno], body_size, repeated)
             else:
                 self._parse_page(page, lines_by_page[pno], body_size, repeated)
+            for b in self.blocks[before:]:
+                b["_page"] = pno  # for Claude's review below
             if pno < len(doc) - 1 and len(self.blocks) > before:
                 self.blocks.append({"type": "pagebreak"})
 
+        # the hybrid reading: Claude looks at the PDF and corrects the structure of these blocks
+        # (headings, broken paragraphs, bullets, captions, page furniture, reading order, tables
+        # read wrongly, charts taken for tables); the words and figures stay PyMuPDF's
+        def to_picture(pno: int, r: list[float]) -> str | None:
+            try:
+                pix = doc[pno].get_pixmap(clip=fitz.Rect(r) & doc[pno].rect, dpi=150)
+                self._img_n += 1
+                name = f"img_{self._img_n:03d}.png"
+                pix.save(str(self.image_dir / name))
+                return name
+            except Exception:
+                return None
+
+        self.blocks, reviewed_by = claude_review(self.path, self.blocks, [(pg.rect.width, pg.rect.height) for pg in doc],
+                                          lambda pno: doc[pno].get_text() if 0 <= pno < len(doc) else "", to_picture)
+        for b in self.blocks:
+            b.pop("_page", None)
+            b.pop("_rect", None)
+        kept = {b.get("src") for b in self.blocks if b.get("type") == "image"}
+        for f in self.image_dir.glob("img_*.png"):  # pictures Claude dropped as decoration
+            if f.name not in kept:
+                f.unlink(missing_ok=True)
         blocks = attach_captions(self.blocks)
         exhibits = build_exhibits(blocks)
         text = " ".join(b.get("text", "") for b in blocks if b.get("type") in ("paragraph", "heading"))
@@ -189,6 +214,7 @@ class PdfParser:
                 "tables": sum(1 for b in blocks if b["type"] == "table"),
                 "chars": len(text),
                 "pages": len(doc),
+                "reviewed_by": reviewed_by,
             },
         }
 
@@ -454,7 +480,8 @@ class PdfParser:
                     covered.append(cap["rect"])
             table_rects.append(rect)
             covered.append(rect)
-            items.append((rect.y0, rect.x0, {"type": "table", "rows": table["rows"], "header": True, "caption": table["caption"], "exhibit": None, "note": ""}))
+            items.append((rect.y0, rect.x0, {"type": "table", "rows": table["rows"], "header": True, "caption": table["caption"], "exhibit": None, "note": "",
+                                              "_rect": [rect.x0, rect.y0, rect.x1, rect.y1]}))
         chart_rects = [c for c in chart_rects if not any(_overlap(c, t) > 0.5 or _overlap(t, c) > 0.5 for t in table_rects)]
         # a drawing without any label and smaller than about 160pt square is an icon, not a chart
         chart_rects = [c for c in chart_rects if c.width * c.height >= 25000 or sum(1 for ln in lines if _overlap(ln["rect"], c) > 0.8) >= 2]
@@ -678,7 +705,8 @@ class PdfParser:
         except Exception:
             return
         covered.append(rect)
-        items.append((rect.y0, rect.x0, {"type": "image", "src": name, "caption": "", "exhibit": None, "width": rect.width, "height": rect.height, "note": ""}))
+        items.append((rect.y0, rect.x0, {"type": "image", "src": name, "caption": "", "exhibit": None, "width": rect.width, "height": rect.height, "note": "",
+                                          "_rect": [rect.x0, rect.y0, rect.x1, rect.y1]}))
 
     # ------------------------------------------------------------------ tables
     @staticmethod
