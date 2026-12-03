@@ -192,6 +192,7 @@ class PdfParser:
         for b in self.blocks:
             b.pop("_page", None)
             b.pop("_rect", None)
+            b.pop("_y", None)
         kept = {b.get("src") for b in self.blocks if b.get("type") == "image"}
         for f in self.image_dir.glob("img_*.png"):  # pictures Claude dropped as decoration
             if f.name not in kept:
@@ -559,7 +560,8 @@ class PdfParser:
             items.append(blk)
 
         items.sort(key=lambda it: (round(it[0] / 8), it[1]))
-        for _, _, blk in items:
+        for y, _, blk in items:
+            blk.setdefault("_y", [y, page.rect.height])  # for Claude's review: where on the page it starts
             if blk["type"] == "list" and self.blocks and self.blocks[-1]["type"] == "list" and self.blocks[-1]["ordered"] == blk["ordered"]:
                 self.blocks[-1]["items"].extend(blk["items"])
                 continue

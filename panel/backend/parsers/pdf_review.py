@@ -85,7 +85,7 @@ Answer with "changes", one entry for each block that needs one (leave every corr
 - "list_item": the block is one bullet or numbered point of a list.
 - "join": the block continues the text block just before it (a sentence or bullet broken by a line, column or page break). Use it only when the two are really one paragraph or one bullet.
 - "caption": the block is the title or label of a figure or table; set "of" to that figure's or table's id.
-- "drop": the block is page furniture, not content: a running header or footer, a page or slide number, a watermark, a confidentiality line repeated on pages, a logo or a decorative picture. Never drop real text, disclaimers, notes or sources, figures or tables.
+- "drop": the block is page furniture, not content: a running header or footer, a page or slide number, a watermark, a confidentiality line repeated on pages, a logo or a decorative picture. Never drop anything else: not real text, disclaimers, notes or sources, figures, tables or charts, and not the loose lines of a statement or table that the reader failed to put into a table (labels and figures read one per block must stay).
 - "table": the block is a table whose cells came out in the wrong rows or columns. Give "rows": the whole table as printed, row by row, the header row first, every cell's text exactly as on the page (empty string for an empty cell). Never use it for a chart.
 - "figure": the block was read as a table but on the page it is a chart or diagram (bars, lines, pie or donut, a timeline drawing); it will be kept as a picture.
 Fields an action does not use: "level" 0, "of" -1, "rows" [].
@@ -224,14 +224,60 @@ def table_ok(rows: list[list[str]], old_rows: list[list[str]], page_text: str) -
     return new >= 0.8 * old
 
 
+FURNITURE_RE = re.compile(r"^(page\s*)?\d{1,3}(\s*(/|of)\s*\d{1,3})?$|confidential|for (existing )?investors? use only|not for (use|distribution)|"
+                          r"all rights reserved|©|copyright|仅供|保密", re.I)
+
+
+def _block_text(b: dict[str, Any]) -> str:
+    if b.get("type") == "list":
+        return " ".join(_plain(x) for x in b.get("items", []))
+    return b.get("text") or _plain(b.get("html", ""))
+
+
+def _furniture_guard(blocks: list[dict[str, Any]], page_sizes: list[tuple[float, float]]) -> Callable[[dict[str, Any]], bool]:
+    """Whether Claude may drop a block. Only page furniture goes, never content: text that recurs
+    on another page at the top or bottom edge (a running header the repeat test missed), a page number or confidentiality
+    line, text already shown in a table of the same page, or a small picture (a logo). A chart or
+    a figure, a statement read as loose lines, a key figure: all stay."""
+    shape = lambda t: re.sub(r"\d+", "#", " ".join(t.lower().split()))  # noqa: E731
+    pages_of: dict[str, set] = {}
+    cells: dict[Any, str] = {}
+    for b in blocks:
+        if b.get("type") == "table":
+            cells[b.get("_page")] = cells.get(b.get("_page"), "") + " " + " ".join(" ".join(str(c).split()) for r in b.get("rows") or [] for c in r)
+        elif b.get("type") in ("paragraph", "heading", "list"):
+            pages_of.setdefault(shape(_block_text(b)), set()).add(b.get("_page"))
+
+    def ok(b: dict[str, Any]) -> bool:
+        if b.get("type") == "image":
+            r, p = b.get("_rect"), b.get("_page")
+            if not r or not isinstance(p, int) or p >= len(page_sizes):
+                return False
+            w, h = page_sizes[p]
+            return (r[2] - r[0]) * (r[3] - r[1]) < 0.04 * w * h
+        text = " ".join(_block_text(b).split())
+        if not text:
+            return True
+        if len(text) <= 300 and FURNITURE_RE.search(text):
+            return True
+        y = b.get("_y")
+        edge = bool(y) and (y[0] < 0.07 * y[1] or y[0] > 0.93 * y[1])  # a running header or footer sits at the edge
+        if edge and len(text) <= 160 and len(pages_of.get(shape(text), ())) >= 2:
+            return True
+        return len(text) >= 2 and text in cells.get(b.get("_page"), "")
+    return ok
+
+
 def _joiner(a: str, b: str) -> str:
     return "" if (a and b and (CJK.match(a[-1]) or CJK.match(b[0]))) else " "
 
 
 def apply(blocks: list[dict[str, Any]], review: dict[str, Any], page_text: Callable[[int], str],
-          to_picture: Callable[[int, list[float]], str | None]) -> tuple[list[dict[str, Any]], dict[str, int]]:
+          to_picture: Callable[[int, list[float]], str | None],
+          page_sizes: list[tuple[float, float]] | None = None) -> tuple[list[dict[str, Any]], dict[str, int]]:
     """The blocks with Claude's corrections applied (pagebreaks stay where they were)."""
     n = len(blocks)
+    may_drop = _furniture_guard(blocks, page_sizes or [])
     counts: dict[str, int] = {}
     changes: dict[int, dict[str, Any]] = {}
     for c in review.get("changes") or []:
@@ -288,8 +334,10 @@ def apply(blocks: list[dict[str, Any]], review: dict[str, Any], page_text: Calla
         act = c["action"] if c else ""
         t = b.get("type")
         if act == "drop" and t in ("paragraph", "heading", "list", "image"):
-            counts["dropped"] = counts.get("dropped", 0) + 1
-            continue
+            if may_drop(b):
+                counts["dropped"] = counts.get("dropped", 0) + 1
+                continue
+            counts["drops refused"] = counts.get("drops refused", 0) + 1
         if act == "heading" and t in ("paragraph", "list", "heading"):
             if t == "paragraph":
                 text = b.get("text") or _plain(b.get("html", ""))
@@ -373,7 +421,7 @@ def review(path: Path, blocks: list[dict[str, Any]], page_sizes: list[tuple[floa
         return blocks, "rules only (nothing read)"
     try:
         answer = ask(path, listing(blocks, page_sizes))
-        out, counts = apply(blocks, answer, page_text, to_picture)
+        out, counts = apply(blocks, answer, page_text, to_picture, page_sizes)
     except Exception as exc:
         print(f"pdf review: kept the rule-based reading: {exc}", file=sys.stderr)
         return blocks, f"rules only (review failed: {str(exc)[:200]})"
