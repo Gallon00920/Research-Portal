@@ -1,0 +1,40 @@
+<!-- Added by the research portal (panel/backend/server.py, fundpitch_files) to the Fund Pitch page it
+     serves at /fund-pitch/. The page itself comes unchanged from the Fund Pitch repository.
+     - the investor page only: no sign-in, no admin accounts, no admin tools;
+     - a tab back to the research portal, in the page's language (the portal opens in the same language). -->
+<style id="jc-portal">
+  #acctBtn, #addFundBtn, #nav a[data-sec="mock"], #mock, #login, #fundModal, #editModal { display: none !important; }
+  .jc-portal-back { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; text-decoration: none; }
+  .jc-portal-back svg { flex: none; }
+</style>
+<script>
+(function () {
+  // investor view: nobody can sign in as an admin here (admins work on github.io)
+  try {
+    CONFIG.REQUIRE_LOGIN = false;
+    CONFIG.DEMO_USERS = (CONFIG.DEMO_USERS || []).filter(function (u) { return u.role !== "admin"; });
+  } catch (e) {}
+  try { if (window.Auth && Auth.isAdmin && Auth.isAdmin() && Auth.logout) { Auth.logout(); location.reload(); } } catch (e) {}
+
+  var LABEL = { en: "Research Portal", sc: "AID 投研平台", tc: "AID 投研平台" };
+  function code() {
+    var l = document.documentElement.lang || "";
+    return l === "zh-Hans" ? "sc" : l === "zh-Hant" ? "tc" : "en";
+  }
+  var a = document.createElement("a");
+  a.href = "/";
+  a.className = "btn sm jc-portal-back";
+  a.innerHTML = '<svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3 5 8l5 5"/></svg><span></span>';
+  function paint() { a.querySelector("span").textContent = LABEL[code()]; }
+  a.addEventListener("click", function () {
+    // the portal opens in the language chosen here
+    var l = code() === "en" ? "en" : "cn";
+    try { localStorage.setItem("aid_lang2", l); localStorage.setItem("aid_doclang", l); } catch (e) {}
+  });
+  var right = document.querySelector("#nav .nav-right");
+  if (right) right.insertBefore(a, right.firstChild);
+  else { a.style.cssText = "position:fixed;top:14px;left:14px;z-index:9999"; document.body.appendChild(a); }
+  paint();
+  new MutationObserver(paint).observe(document.documentElement, { attributes: true, attributeFilter: ["lang"] });
+})();
+</script>

@@ -1260,6 +1260,77 @@ async def no_cache_static(request, call_next):
     return response
 
 
+# ------------------------------------------------------------------ Fund Pitch
+# The Fund Pitch site (https://gallon00920.github.io/fund-pitch/, repository Gallon00920/fund-pitch)
+# is part of this website at /fund-pitch/, its investor page only. Its files are fetched live from
+# that repository (where its admins save new funds), so this site and github.io always show the
+# same thing; a copy kept a minute in memory saves a fetch per click. When GitHub cannot be reached
+# the copy in fundpitch/web/ (refreshed by fundpitch/sync.py) is served. fundpitch/portal.html is
+# added to its page: it removes sign-in and the admin tools, and adds the tab back to the portal.
+FUNDPITCH = REPO / "fundpitch"
+FUNDPITCH_SOURCE = os.environ.get("FUNDPITCH_SOURCE", "https://raw.githubusercontent.com/Gallon00920/fund-pitch/main/").strip()
+FUNDPITCH_LIVE = os.environ.get("FUNDPITCH_LIVE", "1").strip().lower() not in {"0", "false", "no", "off"}
+FUNDPITCH_TTL = float(os.environ.get("FUNDPITCH_TTL", "60") or 60)
+FUNDPITCH_TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
+                   ".json": "application/json; charset=utf-8", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
+                   ".svg": "image/svg+xml", ".webp": "image/webp", ".gif": "image/gif", ".ico": "image/x-icon", ".woff2": "font/woff2"}
+_fp_cache: dict[str, tuple[float, bytes]] = {}
+_fp_lock = threading.Lock()
+
+
+def _fundpitch_bytes(name: str) -> bytes | None:
+    """One file of the Fund Pitch site: from GitHub (a minute's copy kept), else fundpitch/web/."""
+    now = time.time()
+    with _fp_lock:
+        hit = _fp_cache.get(name)
+    if hit and now - hit[0] < FUNDPITCH_TTL:
+        return hit[1]
+    if FUNDPITCH_LIVE and FUNDPITCH_SOURCE:
+        try:
+            ensure_truststore()
+            req = urllib.request.Request(FUNDPITCH_SOURCE + urllib.parse.quote(name), headers={"User-Agent": "research-portal", "Cache-Control": "no-cache"})
+            with urllib.request.urlopen(req, timeout=8) as r:
+                data = r.read()
+            with _fp_lock:
+                _fp_cache[name] = (now, data)
+            return data
+        except urllib.error.HTTPError as exc:
+            if exc.code == 404:
+                return None
+        except Exception as exc:  # offline: the last copy fetched, else the one in the repository
+            print(f"fund-pitch: {name}: GitHub not reachable ({exc}); serving the local copy", file=sys.stderr)
+    if hit:
+        return hit[1]
+    base = (FUNDPITCH / "web").resolve()
+    f = (base / name).resolve()
+    return f.read_bytes() if f.is_file() and f.is_relative_to(base) else None
+
+
+@app.get("/fund-pitch")
+def fundpitch_root():
+    return RedirectResponse("/fund-pitch/", status_code=302)
+
+
+@app.get("/fund-pitch/{path:path}")
+def fundpitch_files(path: str):
+    name = path or "index.html"
+    ext = Path(name).suffix.lower()
+    # the investor page only: the page, its styles, scripts, pictures and fund data
+    if not (name == "index.html" or (re.fullmatch(r"(css|js|assets|data)/[A-Za-z0-9_.\-/]+", name) and ".." not in name)) or ext not in FUNDPITCH_TYPES:
+        raise HTTPException(404, "not found")
+    data = _fundpitch_bytes(name)
+    if data is None:
+        raise HTTPException(404, "not found")
+    if name == "index.html":
+        glue = (FUNDPITCH / "portal.html").read_text(encoding="utf-8")
+        page = data.decode("utf-8")
+        page = page.replace("</body>", glue + "\n</body>", 1) if "</body>" in page else page + glue
+        data = page.encode("utf-8")
+    from fastapi.responses import Response
+
+    return Response(data, media_type=FUNDPITCH_TYPES[ext], headers={"Cache-Control": "no-cache"})
+
+
 @app.get("/{path:path}")
 def static_file(path: str):
     """Frontend files from web/, panel/web/, news/web/ and factors/web/ as one flat tree (index.html at /)."""

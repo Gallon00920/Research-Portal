@@ -121,6 +121,28 @@ Then open <http://127.0.0.1:8765>. Python 3.10+ is required.
 - **Macro / Market** (`#/macro`) works like Investment performance, for slide
   decks: see below.
 
+## Fund Pitch
+
+The "Fund Pitch" tab (基金推介), beside Macro / Market, opens the investor page of
+the Fund Pitch site (https://gallon00920.github.io/fund-pitch/, repository
+`Gallon00920/fund-pitch`) at `/fund-pitch/` on this server, behind the same
+sign-in. Its "Research Portal" tab (AID 投研平台) leads back, and each side opens in
+the language chosen on the other.
+
+- **Always the same as github.io.** The server fetches the page, its scripts and
+  its fund data (`data/funds.json`, where the Fund Pitch admins save new funds)
+  live from that repository, keeping each file a minute
+  (`FUNDPITCH_TTL`). So a fund saved on github.io appears here, on the VM too,
+  within a few minutes, with nothing to pull or copy.
+- **Investor page only.** `fundpitch/portal.html` is added to the page: no
+  sign-in, no admin accounts, no Add Fund / edit / Mock Portfolio; admins keep
+  working on github.io.
+- **A copy in this repository.** `fundpitch/web/` holds the investor page's files.
+  It is served only when GitHub cannot be reached (or with `FUNDPITCH_LIVE=0`).
+  Refresh it with `python fundpitch/sync.py`. `FUNDPITCH_SOURCE` points
+  elsewhere if the repository moves.
+- The GitHub Pages copy of the portal links to github.io itself.
+
 ## Macro / Market
 
 The "Macro / Market" tab (`#/macro/<topic>`) has three fixed topic tags under
@@ -343,6 +365,24 @@ the pipeline.
   across each row. The optional `pymupdf_layout` model is switched off: it
   costs seconds per page and reads pages differently from machines without
   it.
+- **Claude reviews every PDF the rules read** (`panel/backend/parsers/pdf_review.py`,
+  the hybrid reading). The PDF itself goes to Claude, which sees each page as
+  text and as a picture, together with the numbered blocks PyMuPDF found.
+  Claude answers with corrections only: which lines are headings (and their
+  level) or not, a paragraph broken by a column or page break, bullets
+  without bullet glyphs, a caption that belongs to a figure, page furniture
+  to drop, the reading order of a two-column page, a table whose cells came
+  out in the wrong rows (its rows as printed), and a "table" that is really a
+  chart (cropped as a picture). The words and figures stay PyMuPDF's: Claude
+  writes no new text, a corrected table is taken only when every figure in
+  it is printed on that page and it keeps nearly all the cells, and a chart
+  is never turned into a table. The report's stats say how it was read
+  (`reviewed_by`). Without `ANTHROPIC_API_KEY`, with `AI_MOCK=1` or
+  `PDF_REVIEW=0`, for a PDF over 22 MB or 100 pages (`PDF_REVIEW_MAX_PAGES`),
+  or when the call fails, the rule-based reading is kept unchanged.
+  `PDF_REVIEW_MODEL` (default `AI_MODEL`, then Claude Opus 5.5) and
+  `PDF_REVIEW_EFFORT` (default `medium`) tune it. A reparse runs the review
+  again.
 - Every figure/table is numbered in document order; the list is returned as
   `exhibits` and drives the gallery, the side index and the index at the
   end of the article.

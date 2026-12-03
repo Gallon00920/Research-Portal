@@ -222,6 +222,7 @@ async function loadAll(){
 }
 
 /* ---------------------------------------------------------------- nav */
+const FUNDPITCH_URL = 'https://gallon00920.github.io/fund-pitch/';
 function buildNav(){
   const n = $('mainnav');
   n.innerHTML = '';
@@ -241,6 +242,15 @@ function buildNav(){
   spaceBtn('research');
   SPACE_IDS.filter(sp => sp !== 'research' && sp !== 'portfolio' && sp !== 'macro').forEach(spaceBtn);
   tab(t('nav_macro'), state.view === 'macro' || (isPanel && state.space === 'macro'), '#/macro');
+  // the Fund Pitch site, beside Macro / Market: this server shows its investor page at /fund-pitch/
+  // (kept the same as github.io, with a tab back here); the GitHub Pages copy links to github.io
+  const fp = el('button', '', t('nav_fundpitch'));
+  fp.type = 'button';
+  fp.addEventListener('click', () => {
+    try { localStorage.setItem('jc-lang', state.lang === 'cn' ? 'sc' : 'en'); } catch (e) {}  // it opens in this language
+    location.href = DL.mode === 'static' ? FUNDPITCH_URL : '/fund-pitch/';
+  });
+  n.appendChild(fp);
   // "Upload report" sits on the dashboard beside the sector list and in a report page's crumb bar
 }
 
