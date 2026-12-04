@@ -6,7 +6,7 @@
 <title>Fund Platform</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/styles.css?v=202612031830">
+<link rel="stylesheet" href="css/styles.css?v=202612042000">
 </head>
 <body>
 
@@ -65,6 +65,7 @@
         <button type="button" id="nextBtn" aria-label="Next fund"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3l5 5-5 5"/></svg></button>
       </div>
     </div>
+    <div class="strats reveal" id="strats" role="tablist"></div>   <!-- the strategies of the category in view, as chips -->
     <div class="track-outer" id="scroller" tabindex="0" aria-label="Funds"><div class="track" id="track"></div></div>
     <div class="progress"><i id="prog"></i></div>
     <p class="tab-desc reveal" id="tabDesc"></p>
@@ -153,6 +154,7 @@
       <label><span data-i="afTag"></span><input id="efTag" maxlength="80"></label>
       <label><span data-i="afVehicle"></span><input id="efVehicle" maxlength="40"></label>
       <label><span data-i="afLiq"></span><input id="efLiq" maxlength="60"></label>
+      <label><span data-i="efMinInit"></span><input id="efMinInit" maxlength="140"></label>
       <label><span data-i="efInception"></span><input id="efInception" type="month"></label>
       <label><span data-i="efInceptionText"></span><textarea id="efInceptionText" rows="2" maxlength="200"></textarea></label>
       <label><span data-i="efAum"></span><input id="efAum" type="number" step="0.001" min="0"></label>
@@ -198,18 +200,18 @@
 <!-- Scripts load in this order on purpose: settings, wording, data, storage, auth, then the page logic.
      The ?v= number makes browsers fetch fresh copies. Change it (all at once) whenever these files change,
      otherwise a browser can mix an old script with a new page and the funds will not show. -->
-<script src="js/config.js?v=202612031830"></script>
-<script src="js/i18n.js?v=202612031830"></script>
-<script src="js/funds-data.js?v=202612031830"></script>
-<script src="js/fund-store.js?v=202612031830"></script>
-<script src="js/auth.js?v=202612031830"></script>
-<script src="js/app.js?v=202612031830"></script>
-<script src="js/account.js?v=202612031830"></script>
-<script src="js/pptx-reader.js?v=202612031830"></script>
-<script src="js/add-fund.js?v=202612031830"></script>
-<script src="js/edit-fund.js?v=202612031830"></script>
-<script src="js/repo.js?v=202612031830"></script>
-<script src="js/mock.js?v=202612031830"></script>
-<script src="js/reorder.js?v=202612031830"></script>
+<script src="js/config.js?v=202612042000"></script>
+<script src="js/i18n.js?v=202612042000"></script>
+<script src="js/funds-data.js?v=202612042000"></script>
+<script src="js/fund-store.js?v=202612042000"></script>
+<script src="js/auth.js?v=202612042000"></script>
+<script src="js/app.js?v=202612042000"></script>
+<script src="js/account.js?v=202612042000"></script>
+<script src="js/pptx-reader.js?v=202612042000"></script>
+<script src="js/add-fund.js?v=202612042000"></script>
+<script src="js/edit-fund.js?v=202612042000"></script>
+<script src="js/repo.js?v=202612042000"></script>
+<script src="js/mock.js?v=202612042000"></script>
+<script src="js/reorder.js?v=202612042000"></script>
 </body>
 </html>

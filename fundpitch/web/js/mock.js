@@ -1,7 +1,8 @@
 /* ---------- Mock portfolio (admins only) ----------
    Admins pick funds from the cards and plan a commitment to each: a total amount to call, how many calls a year
    (spaced equally, so 4 a year means one call every three months), over how many years, and the month of the first
-   call. The holdings live in the shared data (FundStore.mock()); nothing about the results is stored.
+   call. Calls are equal unless the admin types a percentage for each one (the "Call split" editor under a row).
+   The holdings live in the shared data (FundStore.mock()); nothing about the results is stored.
 
    The first call can be any month, past or future: a past one uses the fund's historical returns. Results are worked out every time the page draws, from each fund's own
    returns (its monthly or quarterly table and its yearly figures), so updating a fund's information is all it takes:
@@ -55,12 +56,15 @@ const MockCalc = (() => {
     const S = h.start ? idx(h.start) : nowIdx(today) + 1, T = nowIdx(today);
     const step = 12 / h.perYear, n = h.perYear * h.years, each = h.amount / n;
     const calls = Array.from({ length: n }, (_, k) => S + k * step);
+    // the size of each call: equal, or the admin's own percentages (scaled so they always add up to the total)
+    const custom = Array.isArray(h.pct) && h.pct.length === n, tot = custom ? h.pct.reduce((a, v) => a + v, 0) : 0;
+    const sizes = custom && tot > 0 ? h.pct.map(v => h.amount * v / tot) : calls.map(() => each);
     const P = periods(f), owner = new Map();
     P.forEach(p => { for (let m = p.a; m <= p.e; m++) owner.set(m, p); });
     let called = 0, worth = 0, shown = 0, through = null;
     const series = [];
     for (let m = S; m <= T; m++) {
-      const c = calls.filter(x => x === m).length * each;
+      const c = calls.reduce((a, x, k) => x === m ? a + sizes[k] : a, 0);
       called += c; worth += c; shown += c;
       const p = owner.get(m);
       if (p) {
@@ -69,9 +73,9 @@ const MockCalc = (() => {
       }
       series.push({ m, called, value: shown });
     }
-    const next = calls.find(x => x > T);
+    const next = calls.find((x, k) => x > T && sizes[k] > 0);
     return {
-      start: S, each, calls, called, uncalled: h.amount - called, value: shown, gain: shown - called,
+      start: S, each, calls, sizes, custom: custom && tot > 0, called, uncalled: h.amount - called, value: shown, gain: shown - called,
       ret: called > 0 ? (shown / called - 1) * 100 : null, through, next: next == null ? null : next,
       hasData: P.length > 0, series
     };
@@ -114,6 +118,24 @@ function mockChart(rows) {
     </svg></figure>`;
 }
 
+/* the call-split editor: which rows have it open, and percentages typed but not yet adding up to 100 (kept until they do) */
+const mkOpen = new Set(), mkDraft = {};
+const mkRound = v => Math.round(v * 100) / 100;
+const mkEqual = n => { const a = Array(n).fill(mkRound(100 / n)); a[n - 1] = mkRound(100 - a[0] * (n - 1)); return a; };
+function mockSplit(h, r, cols) {
+  const n = r.calls.length, pct = mkDraft[h.id] || h.pct || mkEqual(n);
+  const sum = pct.reduce((a, v) => a + v, 0), ok = Math.abs(sum - 100) <= 0.05;
+  return `<tr class="mk-split" data-mk="${h.id}"><td colspan="${cols}"><div class="mk-split-in">
+    <div class="mk-split-head"><b>${t("mkSplitTitle")}</b><span>${t("mkSplitHelp")}</span></div>
+    <div class="mk-split-grid">${r.calls.map((m, k) => `<label><span>${k + 1} · ${mkMonth(m)}</span>
+      <span class="mk-pct"><input type="number" name="pct" data-k="${k}" min="0" max="100" step="0.01" value="${mkRound(pct[k])}" aria-label="${mkMonth(m)}"><i>%</i></span>
+      <small>${mkMoney(h.amount * pct[k] / (ok ? sum : 100))}</small></label>`).join("")}</div>
+    <div class="mk-split-foot"><span class="mk-total${ok ? "" : " bad"}">${t("mkSplitTotal")(mkRound(sum).toFixed(2))}${ok ? "" : " · " + t("mkSplitBad")}</span>
+      ${ok ? "" : `<button type="button" class="btn sm solid" data-mkscale="${h.id}">${t("mkSplitScale")}</button>`}
+      <button type="button" class="btn sm ghost" data-mkeq="${h.id}"${!mkDraft[h.id] && !h.pct ? " disabled" : ""}>${t("mkSplitEqual")}</button></div>
+  </div></td></tr>`;
+}
+
 function renderMock() {
   const admin = Auth.isAdmin();
   mockSec.hidden = !admin; if (mockNav) mockNav.hidden = !admin;
@@ -133,6 +155,8 @@ function renderMock() {
     total.push({ m, called: c, value: v });
   }
   const opt = (list, cur, label) => list.map(v => `<option value="${v}"${v === cur ? " selected" : ""}>${label(v)}</option>`).join("");
+  // what is on screen now, so the redraw can stay where the admin was and show what moved
+  const was = mockSnap(body), wasLang = mockSnap.lang; mockSnap.lang = lang;
   body.innerHTML = `
     <div class="mk-kpis">
       <div><span>${t("mkCommit")}</span><b>${mkMoney(commit)}</b></div>
@@ -143,11 +167,11 @@ function renderMock() {
     ${mockChart(total)}
     <div class="mk-scroll" tabindex="0" aria-label="${t("mkTitle")}"><table class="mk-tbl">
       <tr><th>${t("mkFund")}</th><th>${t("mkCalled")}</th><th>${t("mkValue")}</th><th>${t("mkGain")}</th><th>${t("mkRet")}</th><th>${t("mkThrough")}</th>
-        <th class="mk-set">${t("mkAmount")}</th><th>${t("mkPerYear")}</th><th>${t("mkYears")}</th><th>${t("mkStart")}</th><th></th></tr>
+        <th class="mk-set">${t("mkAmount")}</th><th>${t("mkPerYear")}</th><th>${t("mkYears")}</th><th>${t("mkStart")}</th><th>${t("mkSplit")}</th><th></th></tr>
       ${rows.map(({ h, f, r }) => {
         const lastCall = r.calls.at(-1), status = !r.hasData ? t("mkNoData") : r.through == null ? t("mkWaiting") : mkMonth(r.through);
         return `<tr data-mk="${f.id}">
-          <td class="mk-name"><b>${f.name}</b><small>${t("mkPlan")(r.calls.length, mkMoney(r.each), 12 / h.perYear, mkMonth(r.start), mkMonth(lastCall))}${
+          <td class="mk-name"><b>${f.name}</b><small>${r.custom ? t("mkPlanC")(r.calls.length, 12 / h.perYear, mkMonth(r.start), mkMonth(lastCall)) : t("mkPlan")(r.calls.length, mkMoney(r.each), 12 / h.perYear, mkMonth(r.start), mkMonth(lastCall))}${
             r.next != null ? " · " + t("mkNext")(mkMonth(r.next)) : r.calls.length && lastCall <= last ? " · " + t("mkDone") : ""}</small></td>
           <td>${mkMoney(r.called)}</td><td>${mkMoney(r.value)}</td>
           <td class="${mkCls(r.gain)}">${mkSigned(r.gain)}</td><td class="${mkCls(r.ret || 0)}">${mkPct(r.ret)}</td>
@@ -156,11 +180,52 @@ function renderMock() {
           <td><select name="perYear" aria-label="${t("mkPerYear")}">${opt(FundStore.MOCK_PER_YEAR, h.perYear, v => t("mkFreq")[v])}</select></td>
           <td><select name="years" aria-label="${t("mkYears")}">${opt([1, 2, 3, 4, 5, 6, 7, 8, 9, 10], h.years, v => t("mkYearsN")(v))}</select></td>
           <td><input type="month" name="start" min="${minStart}" max="${maxStart}" value="${MockCalc.str(r.start)}" aria-label="${t("mkStart")}"></td>
+          <td><button class="mk-splitbtn${mkOpen.has(f.id) ? " on" : ""}${r.custom || mkDraft[f.id] ? " custom" : ""}" type="button" data-mksplit="${f.id}" aria-expanded="${mkOpen.has(f.id)}">${t(r.custom || mkDraft[f.id] ? "mkSplitCustom" : "mkSplitEven")}<i></i></button></td>
           <td><button class="mk-del" type="button" data-mkdel="${f.id}" title="${t("mkRemove")}" aria-label="${t("mkRemove")}">✕</button></td>
-        </tr>`;
+        </tr>${mkOpen.has(f.id) ? mockSplit(h, r, 12) : ""}`;
       }).join("")}
     </table></div>
     <p class="mk-note">${t("mkNote")}</p>`;
+  const sc = body.querySelector(".mk-scroll");                 // the editor stays as wide as the visible part of the table
+  if (sc) sc.style.setProperty("--mkw", sc.clientWidth + "px");
+  if (!was) return;
+  if (sc) sc.scrollLeft = was.left;                            // the table stays scrolled where it was
+  if (wasLang !== lang) return;                                // a change of language rewrites everything: nothing to point out
+  const now = mockSnap(body);
+  now.cells.forEach((el, key) => { if (was.text.has(key) && was.text.get(key) !== el.textContent) el.classList.add("mk-upd"); });
+  body.querySelectorAll(".mk-split").forEach(r => { if (!was.open.has(r.dataset.mk)) r.classList.add("mk-in"); });
+  const fig = body.querySelector(".mk-chart");
+  if (fig && was.chart && was.chart !== now.chart) fig.classList.add("mk-upd");
+}
+/** The figures on screen, by place (KPI, or fund row and column), with the table's sideways scroll, the open editors
+    and the chart's lines. Taken before and after a redraw. */
+function mockSnap(body) {
+  const sc = body.querySelector(".mk-scroll");
+  if (!sc) return null;
+  const cells = new Map();
+  body.querySelectorAll(".mk-kpis > div").forEach((d, i) => d.querySelectorAll("b,small").forEach(el => cells.set(`k${i}${el.tagName}`, el)));
+  body.querySelectorAll("tr[data-mk]:not(.mk-split)").forEach(tr => [...tr.cells].forEach((td, i) => {
+    if (i === 0) { const sm = td.querySelector("small"); if (sm) cells.set(`${tr.dataset.mk}|plan`, sm); }
+    else if (!td.querySelector("input,select,button")) cells.set(`${tr.dataset.mk}|${i}`, td);
+  }));
+  body.querySelectorAll(".mk-split").forEach(tr => tr.querySelectorAll("label small,.mk-total").forEach((el, i) => cells.set(`${tr.dataset.mk}|s${i}`, el)));
+  return {
+    left: sc.scrollLeft, cells, text: new Map([...cells].map(([k, el]) => [k, el.textContent])),
+    open: new Set([...body.querySelectorAll(".mk-split")].map(r => r.dataset.mk)),
+    chart: [...body.querySelectorAll(".mk-chart path")].map(x => x.getAttribute("d")).join("|")
+  };
+}
+/** Redraws after an edit and puts the cursor back where it was (the redraw replaces every input). */
+function mockRedraw() {
+  setTimeout(() => {
+    const a = document.activeElement, row = a && a.closest && a.closest("[data-mk]");
+    const key = row && a.name ? [row.dataset.mk, row.classList.contains("mk-split"), a.name, a.dataset.k] : null;
+    renderMock();
+    if (!key) return;
+    const again = [...mockSec.querySelectorAll(`[data-mk="${key[0]}"]`)].find(x => x.classList.contains("mk-split") === key[1]);
+    const el = again && again.querySelector(`[name="${key[2]}"]${key[3] != null ? `[data-k="${key[3]}"]` : ""}`);
+    if (el) { el.focus({ preventScroll: true }); if (el.select && el.type === "number") el.select(); }
+  });
 }
 
 /* editing a holding: every change is saved and the section redrawn */
@@ -169,6 +234,13 @@ mockSec.addEventListener("change", e => {
   if (!row || !Auth.isAdmin()) return;
   const id = row.dataset.mk, el = e.target;
   if (needToken()) { renderMock(); return; }
+  if (el.name === "pct") {                                     // one percentage of the call split
+    const pct = [...row.querySelectorAll('[name="pct"]')].map(i => { const v = Number(i.value); return v >= 0 && v <= 100 ? mkRound(v) : 0; });
+    if (Math.abs(pct.reduce((a, v) => a + v, 0) - 100) <= 0.05) { delete mkDraft[id]; FundStore.updateMock(id, { pct }); }
+    else mkDraft[id] = pct;                                    // not 100 yet: kept on screen, the plan itself is unchanged
+    mockRedraw(); return;
+  }
+  if (el.name === "perYear" || el.name === "years") delete mkDraft[id];   // a different number of calls: the split starts again as equal
   if (el.name === "amount") { const v = Number(el.value); if (!(v > 0)) { renderMock(); return; } FundStore.updateMock(id, { amount: v }); }
   if (el.name === "perYear") FundStore.updateMock(id, { perYear: Number(el.value) });
   if (el.name === "years") FundStore.updateMock(id, { years: Number(el.value) });
@@ -176,9 +248,22 @@ mockSec.addEventListener("change", e => {
     if (!/^\d{4}-\d{2}$/.test(el.value) || el.value < el.min || el.value > el.max) { renderMock(); return; }   // any month from 1990 to 2099
     FundStore.updateMock(id, { start: el.value });
   }
-  renderMock();
+  mockRedraw();
 });
 mockSec.addEventListener("click", e => {
   const del = e.target.closest("[data-mkdel]");
-  if (del) toggleMock(del.dataset.mkdel);
+  if (del) { mkOpen.delete(del.dataset.mkdel); delete mkDraft[del.dataset.mkdel]; toggleMock(del.dataset.mkdel); return; }
+  const sp = e.target.closest("[data-mksplit]");
+  if (sp) { const id = sp.dataset.mksplit; mkOpen.has(id) ? mkOpen.delete(id) : mkOpen.add(id); renderMock(); return; }
+  if (!Auth.isAdmin()) return;
+  const eq = e.target.closest("[data-mkeq]"), scale = e.target.closest("[data-mkscale]");
+  if ((eq || scale) && needToken()) return;
+  if (eq) { delete mkDraft[eq.dataset.mkeq]; FundStore.updateMock(eq.dataset.mkeq, { pct: null }); renderMock(); }
+  if (scale) {                                                 // stretch or shrink what was typed so it adds up to 100
+    const id = scale.dataset.mkscale, d = mkDraft[id] || [], sum = d.reduce((a, v) => a + v, 0);
+    if (!(sum > 0)) return;
+    const pct = d.map(v => mkRound(v * 100 / sum)), last = pct.reduce((b, v, i) => v > 0 ? i : b, 0);
+    pct[last] = mkRound(pct[last] + 100 - pct.reduce((a, v) => a + v, 0));
+    delete mkDraft[id]; FundStore.updateMock(id, { pct }); renderMock();
+  }
 });

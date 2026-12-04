@@ -65,6 +65,7 @@ function openEdit(id) {
   ef("efStrategy").value = plain(L(f.strategy));
   ef("efLiq").value = liqShown;
   ef("efLiqFull").value = f.liqFull ? plain(L(f.liqFull)) : "";
+  ef("efMinInit").value = plain(LX(f.minInit));
   ef("efReturns").value = [...(f.hist || []), ...f.perf].map(returnLine).join("\n");
   ef("efNotes").value = notesOf(f).map(plain).join("\n");
   ef("efVint").value = (f.vintages || []).map(vintLine).join("\n");
@@ -168,6 +169,7 @@ editForm.addEventListener("submit", e => {
   setText("strategy", escLines(lines(ef("efStrategy").value)));
   if (f.liq || val("efLiq") !== editing.liqShown) setText("liq", esc(val("efLiq")) || "—");   // keep the translated default unless it was changed
   optional("liqFull", escLines(lines(ef("efLiqFull").value)), true);
+  optional("minInit", esc(val("efMinInit")), true);
   // The card shows the latest 15 periods; older years appear in View Fund only. A fund with `cardFrom` (a year) keeps
   // everything before that year off the card: those rows are a predecessor or composite record, not the fund's own.
   const own = f.cardFrom ? all.filter(p => p[0] >= f.cardFrom) : all;

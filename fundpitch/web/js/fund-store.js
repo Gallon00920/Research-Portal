@@ -12,7 +12,7 @@
      names       { built-in strategy id: name }      built-in strategies admins renamed
      stats       [ "130+", "40+", "9" ]      the three cover-page numbers, once an admin has edited them
      featured    [ fundId, ... ]             top picks: funds admins marked with a star
-     mock        [ { id, amount, perYear, years, start } ]   the admins' mock portfolio (js/mock.js): per fund, the total
+     mock        [ { id, amount, perYear, years, start, pct? } ]   the admins' mock portfolio (js/mock.js): per fund, the total
                                              amount to call in $M, calls per year, over how many years, first call month
    This file only holds that state in memory and rebuilds the live FUNDS list from it.
    Loading and saving the file is done by js/repo.js, which is told about every change through onChange(). */
@@ -34,13 +34,19 @@ const FundStore = (() => {
   const cleanMock = h => {
     if (!h || typeof h.id !== "string" || !h.id) return null;
     const amount = Number(h.amount), perYear = Number(h.perYear), years = Number(h.years);
-    return {
+    const out = {
       id: h.id,
       amount: amount > 0 && amount < 1e6 ? Math.round(amount * 1000) / 1000 : 10,
       perYear: MOCK_PER_YEAR.includes(perYear) ? perYear : 4,
       years: Number.isInteger(years) && years >= 1 && years <= 10 ? years : 1,
       start: /^(19|20)\d{2}-(0[1-9]|1[0-2])$/.test(h.start) ? h.start : null
     };
+    // a custom split: one percentage per call, adding up to 100. Dropped (equal calls again) when the number of
+    // calls no longer matches, which is what happens when calls per year or the years change.
+    const pct = Array.isArray(h.pct) ? h.pct.map(Number) : null;
+    if (pct && pct.length === out.perYear * out.years && pct.every(v => v >= 0 && v <= 100)
+      && Math.abs(pct.reduce((a, v) => a + v, 0) - 100) <= 0.05) out.pct = pct.map(v => Math.round(v * 100) / 100);
+    return out;
   };
   const empty = () => ({ strategies: [], funds: {}, hidden: [], overrides: {}, order: {}, removed: [], names: {}, featured: [], mock: [] });
   const normalise = s => ({

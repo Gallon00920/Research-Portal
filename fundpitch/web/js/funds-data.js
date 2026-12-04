@@ -326,4 +326,14 @@ const EXTRA={
     classesKeepText:true}
 };
 Object.values(FUNDS).flat().forEach(f=>{ if(EXTRA[f.name]) Object.assign(f,EXTRA[f.name]) });
+/* Minimum initial investment, from each manager's deck or share-class table (shown in View Fund). */
+const MIN_INIT={
+  "Man Dynamic Income":{"en": "1,000,000 in the class currency (I classes)", "sc": "1,000,000 (按份额类别货币计，I 类)", "tc": "1,000,000 (按份額類別貨幣計，I 類)"},
+  "Man High Yield Opportunities":{"en": "1,000,000 in the class currency (I classes)", "sc": "1,000,000 (按份额类别货币计，I 类)", "tc": "1,000,000 (按份額類別貨幣計，I 類)"},
+  "Man Global Investment Grade Opportunities":{"en": "1,000,000 in the class currency (JPY classes 100,000,000)", "sc": "1,000,000 (按份额类别货币计；日元类别 100,000,000)", "tc": "1,000,000 (按份額類別貨幣計；日圓類別 100,000,000)"},
+  "PIMCO Absolute Return Strategy IV":{"en": "$5M (Class N)", "sc": "$5M (N 类)", "tc": "$5M (N 類)"},
+  "TPG AG MVP":{"en": "$5M (Class CS / B, Series L); $50M (Series A / F)", "sc": "$5M (CS / B 类、L 系列)；$50M (A / F 系列)", "tc": "$5M (CS / B 類、L 系列)；$50M (A / F 系列)"},
+  "Sculptor Multi-Strategy Fund":{"en": "$10M (additional $1M)", "sc": "$10M (追加 $1M)", "tc": "$10M (追加 $1M)"}
+};
+Object.values(FUNDS).flat().forEach(f=>{ if(MIN_INIT[f.name]) f.minInit=MIN_INIT[f.name] });
 })();

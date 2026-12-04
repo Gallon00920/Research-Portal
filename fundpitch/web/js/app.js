@@ -121,7 +121,7 @@ function cardHTML(f,i){
   const bars=P.map(p=>`<div class="bar ${p[2]==="ytd"?"ytd":""}" data-v="${perLabel(p)}: ${fmt(p[1])}"><i class="${p[1]>=0?"p":"n"}" style="height:0" data-h="${Math.abs(p[1])/max*50}%"></i><em>${p[2]==="ytd"?"YTD":"'"+p[0].slice(2)}</em></div>`).join("");
   const a=has?ann(P):null, last=P.at(-1);
   const age=justAdded.has(f.id)?Date.now()-justAdded.get(f.id):-1;   // a card added moments ago keeps its fading outline across redraws
-  return `<article class="card${age>=0?" just-added":""}"${age>=0?` style="animation-delay:-${age}ms"`:""}>
+  return `<article class="card${FundStore.isFeatured(f.id)?" is-pick":""}${age>=0?" just-added":""}"${age>=0?` style="animation-delay:-${age}ms"`:""}>
     <div class="card-top${Auth.isAdmin()?" has-tools":""}">${FundStore.isFeatured(f.id)?`<span class="pick-wrap">${PICK_STAR}<em>${t("pickLabel")}</em></span>`:""}${Auth.isAdmin()?`<div class="card-tools">
         <button class="tool star${FundStore.isFeatured(f.id)?" on":""}" data-star="${f.id}" title="${t(FundStore.isFeatured(f.id)?"pickRemove":"pickAdd")}" aria-label="${t(FundStore.isFeatured(f.id)?"pickRemove":"pickAdd")}" aria-pressed="${FundStore.isFeatured(f.id)}"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.8L12 16.9 6.8 19.6l1-5.8L3.5 9.7l5.9-.8z"/></svg></button>
         ${tab!==FOCUS&&tabFunds().length>1?`<button class="tool grip" data-grip title="${t("reorder")}" aria-label="${t("reorder")}"><svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><circle cx="8" cy="5" r="1.9"/><circle cx="16" cy="5" r="1.9"/><circle cx="8" cy="12" r="1.9"/><circle cx="16" cy="12" r="1.9"/><circle cx="8" cy="19" r="1.9"/><circle cx="16" cy="19" r="1.9"/></svg></button>`:""}
@@ -255,18 +255,23 @@ document.addEventListener("click",e=>{if(!langBox.contains(e.target))setMenu(fal
 addEventListener("keydown",e=>{if(e.key==="Escape")setMenu(false)});
 
 /* ---------- strategy tabs ----------
-   The tab row shows two fixed categories, Liquid and Closed-End / Semi-Liquid. Each strategy belongs to one of them:
-   Daily, Monthly and Quarterly are built in (Liquid); the ones admins add say which category they are in. Moving the
-   mouse over a category lists its strategies under the tab; clicking one shows that strategy's fund cards. `tab`
-   holds the id of the strategy on screen. Admins get rename, delete and "+ Add Strategy" inside each list. */
-const tabsEl=document.getElementById("tabs");
+   Two rows. The first holds the fixed categories, Liquid and Closed-End / Semi-Liquid (and the visitor's Focus List
+   when it has funds). The second lists every strategy of the category in view as a chip, so all of them can be seen
+   and picked with one click. Daily, Monthly and Quarterly are built in (Liquid); the ones admins add say which
+   category they are in. `tab` holds the id of the strategy on screen. Admins get rename and delete on each chip and
+   "+ Add Strategy" at the end of the row. A small gold star marks a strategy that holds a recommended fund. */
+const tabsEl=document.getElementById("tabs"), stratsEl=document.getElementById("strats");
 const GROUPS=[{id:"liquid",key:"grpLiquid"},{id:"closed",key:"grpClosed"}];
 const BUILT_IN_NAME={liquid:"subDaily",monthly:"subMonthly",illiquid:"subQuarterly"};
-const stratName=s=>s.builtIn&&!s.name?t(BUILT_IN_NAME[s.id]):s.name;   // a renamed built-in strategy shows the admin's name in every language
+const stratRaw=s=>s.builtIn&&!s.name?t(BUILT_IN_NAME[s.id]):s.name;    // the name as stored (what the rename box edits)
+/* The name on screen: in Chinese, a strategy whose English name is in STRAT_ZH (js/i18n.js) shows its translation;
+   any other name an admin typed shows as typed in every language. */
+const stratName=s=>{const raw=stratRaw(s), z=lang!=="en"&&STRAT_ZH[String(raw).trim().toLowerCase().replace(/&amp;/g,"&").replace(/\s+/g," ")];return z?z[lang]||raw:raw};
 const stratLabel=s=>`${t(GROUPS.find(g=>g.id===s.group).key)} › ${stratName(s)}`;   // for the strategy pickers in Add Fund and Edit
 let addingStrat="", renamingStrat="";                          // category a new strategy is being typed into; id of the strategy being renamed
 let shownGroup="liquid", shownTab="liquid";                    // what the tab row showed last time it was drawn
-let openGroup="", shutGroup="";                                // category whose list was opened by a click; category whose list stays closed until the mouse leaves
+let viewGroup="liquid";                                        // the category whose strategies are listed in the second row
+const lastIn={};                                               // category -> the strategy last viewed in it (a click on the category returns there)
 function renderTabs(){
   const list=FundStore.strategies(), admin=Auth.isAdmin();
   const focus=MyFocus.list();                                        // this visitor's own list
@@ -275,24 +280,28 @@ function renderTabs(){
   if(!admin||!list.some(s=>s.id===renamingStrat)) renamingStrat="";
   const cur=list.find(s=>s.id===tab);
   const curGroup=tab===FOCUS?FOCUS:cur?cur.group:"";
-  const newGroup=!!curGroup&&curGroup!==shownGroup, newTab=tab!==shownTab;   // animate the underline / the strategy name only when they change
+  if(cur) lastIn[cur.group]=cur.id;
+  const newGroup=!!curGroup&&curGroup!==shownGroup, newTab=tab!==shownTab;   // animate the underline / the chips only when they change
+  if(newGroup||newTab||(viewGroup===FOCUS&&tab!==FOCUS)) viewGroup=curGroup;   // the second row follows the cards
   shownGroup=curGroup; shownTab=tab;
   const pencil=`<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4"/></svg>`;
-  tabsEl.innerHTML=(focus.length?`<div class="tab-group"><button class="tab ${tab===FOCUS?"active":""}${tab===FOCUS&&newGroup?" moved":""}" data-focustab role="tab"><span>${t("focusTab")}</span><span class="count">${focus.length}</span></button></div>`:"")
+  tabsEl.innerHTML=(focus.length?`<button class="tab ${viewGroup===FOCUS?"active":""}${viewGroup===FOCUS&&newGroup?" moved":""}" data-focustab role="tab"><span>${t("focusTab")}</span><span class="count">${focus.length}</span></button>`:"")
    +GROUPS.map(g=>{
-    const subs=list.filter(s=>s.group===g.id), on=!!cur&&cur.group===g.id;
-    const total=subs.reduce((n,s)=>n+(FUNDS[s.id]||[]).length,0);
-    const busy=addingStrat===g.id||subs.some(s=>s.id===renamingStrat);          // a form is open inside this list
-    const items=subs.map(s=>s.id===renamingStrat
-      ?`<form class="strat-new" id="stratRenameForm"><input id="stratRename" maxlength="40" value="${stratName(s)}" placeholder="${t("stratPh")}"><button class="btn sm solid" type="submit">${t("stratSave")}</button><button class="strat-x" type="button" id="stratRenameCancel" aria-label="${t("cancel")}">×</button></form>`
-      :`<button class="sub ${s.id===tab?"active":""}" data-tab="${s.id}" role="menuitem"><span>${stratName(s)}</span><span class="count">${(FUNDS[s.id]||[]).length}</span>${admin?`<span class="tab-edit" data-rename="${s.id}" title="${t("stratRename")}">${pencil}</span><span class="tab-del" data-del="${s.id}" title="${t("stratDelete")}">×</span>`:""}</button>`).join("")
-      +(!admin?"":addingStrat===g.id
-        ?`<form class="strat-new" id="stratForm"><input id="stratName" maxlength="40" placeholder="${t("stratPh")}"><button class="btn sm solid" type="submit">${t("stratAdd")}</button><button class="strat-x" type="button" id="stratCancel" aria-label="${t("cancel")}">×</button></form>`
-        :`<button class="tab-add" data-addstrat="${g.id}">${t("addStrategy")}</button>`);
-    return `<div class="tab-group${busy||openGroup===g.id?" open":""}${shutGroup===g.id&&!busy?" shut":""}" data-group="${g.id}">
-      <button class="tab ${on?"active":""}${on&&newGroup?" moved":""}${on&&newTab?" renamed":""}" data-grouptab="${g.id}" role="tab" aria-haspopup="true"><span>${t(g.key)}</span><span class="count">${total}</span>${on?`<span class="tab-sub">${stratName(cur)}</span>`:""}</button>
-      <div class="tab-menu" role="menu">${items||`<p class="tab-empty">${t("grpEmpty")}</p>`}</div></div>`;
+    const total=list.filter(s=>s.group===g.id).reduce((n,s)=>n+(FUNDS[s.id]||[]).length,0), on=viewGroup===g.id;
+    return `<button class="tab ${on?"active":""}${on&&newGroup?" moved":""}" data-grouptab="${g.id}" role="tab" aria-selected="${on}"><span>${t(g.key)}</span><span class="count">${total}</span></button>`;
   }).join("");
+  const g=GROUPS.find(x=>x.id===viewGroup);
+  stratsEl.hidden=!g;
+  if(!g){stratsEl.innerHTML="";return}
+  const subs=list.filter(s=>s.group===g.id);
+  stratsEl.classList.toggle("moved",newGroup);
+  stratsEl.innerHTML=(subs.map(s=>s.id===renamingStrat
+      ?`<form class="strat-new" id="stratRenameForm"><input id="stratRename" maxlength="40" value="${stratRaw(s)}" placeholder="${t("stratPh")}"><button class="btn sm solid" type="submit">${t("stratSave")}</button><button class="strat-x" type="button" id="stratRenameCancel" aria-label="${t("cancel")}">×</button></form>`
+      :`<button class="chip ${s.id===tab?"active":""}" data-tab="${s.id}" role="tab" aria-selected="${s.id===tab}"><span>${stratName(s)}</span>${(FUNDS[s.id]||[]).some(f=>FundStore.isFeatured(f.id))?PICK_STAR.replace("<svg",`<svg role="img" aria-label="${t("pickLabel")}"`).replace(' aria-hidden="true"',"").replace("</svg>",`<title>${t("pickLabel")}</title></svg>`):""}<span class="count">${(FUNDS[s.id]||[]).length}</span>${admin?`<span class="tab-edit" data-rename="${s.id}" title="${t("stratRename")}">${pencil}</span><span class="tab-del" data-del="${s.id}" title="${t("stratDelete")}">×</span>`:""}</button>`).join("")
+      ||(admin?"":`<p class="tab-empty">${t("grpEmpty")}</p>`))
+    +(!admin?"":addingStrat===g.id
+      ?`<form class="strat-new" id="stratForm"><input id="stratName" maxlength="40" placeholder="${t("stratPh")}"><button class="btn sm solid" type="submit">${t("stratAdd")}</button><button class="strat-x" type="button" id="stratCancel" aria-label="${t("cancel")}">×</button></form>`
+      :`<button class="tab-add" data-addstrat="${g.id}">${t("addStrategy")}</button>`);
 }
 /* Switching strategy: the cards on screen fade out and sink a little, the new ones are drawn, then they fade in and
    rise one after another. Skipped when the strategy does not change or the visitor asked for reduced motion. */
@@ -318,7 +327,7 @@ function createStrategy(raw,group){
   if(!Auth.isAdmin()||needToken()) return null;
   const name=esc(raw);
   if(!name) return null;
-  if(FundStore.strategies().some(s=>stratName(s).toLowerCase()===name.toLowerCase())){alert(t("stratExists"));return null}
+  if(FundStore.strategies().some(s=>stratRaw(s).toLowerCase()===name.toLowerCase())){alert(t("stratExists"));return null}
   return FundStore.addStrategy(name,group);
 }
 /** Saves a new name for a strategy tab. An empty name puts a built-in tab back to its original (translated) name. */
@@ -326,12 +335,11 @@ function renameStrategy(id,raw){
   if(!Auth.isAdmin()||needToken()) return false;
   const name=esc(raw), s=FundStore.strategies().find(x=>x.id===id);
   if(!s||(!name&&!s.builtIn)) return false;
-  if(name===stratName(s)) return true;                          // unchanged
-  if(name&&FundStore.strategies().some(x=>x.id!==id&&stratName(x).toLowerCase()===name.toLowerCase())){alert(t("stratExists"));return false}
+  if(name===stratRaw(s)) return true;                          // unchanged
+  if(name&&FundStore.strategies().some(x=>x.id!==id&&stratRaw(x).toLowerCase()===name.toLowerCase())){alert(t("stratExists"));return false}
   return FundStore.renameStrategy(id,name);
 }
-tabsEl.addEventListener("click",e=>{
-  e.inTabs=true;                                               // for the outside-click handler: the clicked element may be redrawn before it runs
+function tabsClick(e){
   const ren=e.target.closest("[data-rename]");
   if(ren){
     if(Auth.isAdmin()&&!needToken()){addingStrat="";renamingStrat=ren.dataset.rename;renderTabs();const box=document.getElementById("stratRename");box.focus();box.select()}
@@ -341,7 +349,7 @@ tabsEl.addEventListener("click",e=>{
   const del=e.target.closest("[data-del]");
   if(del){
     const id=del.dataset.del, s=FundStore.strategies().find(x=>x.id===id);
-    if(s&&Auth.isAdmin()&&!needToken()&&confirm(t("stratDelConfirm")(del.parentElement.firstChild.textContent,(FUNDS[id]||[]).length))){
+    if(s&&Auth.isAdmin()&&!needToken()&&confirm(t("stratDelConfirm")(stratName(s),(FUNDS[id]||[]).length))){
       FundStore.removeStrategy(id); closeD(); selectTab(tab);
     }
     return;
@@ -350,19 +358,17 @@ tabsEl.addEventListener("click",e=>{
   if(add){addingStrat=add.dataset.addstrat;renamingStrat="";renderTabs();document.getElementById("stratName").focus();return}
   if(e.target.closest("#stratCancel")){addingStrat="";renderTabs();return}
   const b=e.target.closest("[data-tab]");
-  if(b){shutGroup=b.closest(".tab-group").dataset.group;openGroup="";selectTab(b.dataset.tab);return}   // the list closes once a strategy is picked
-  if(e.target.closest("[data-focustab]")){openGroup="";selectTab(FOCUS);return}
+  if(b){selectTab(b.dataset.tab);return}
+  if(e.target.closest("[data-focustab]")){selectTab(FOCUS);return}
   const g=e.target.closest("[data-grouptab]");
-  if(g){openGroup=openGroup===g.dataset.grouptab?"":g.dataset.grouptab;shutGroup="";renderTabs()}       // a click (or a tap on a touch screen) keeps the list open
-});
-/* the list disappears when the mouse leaves the category (mouseleave does not bubble, so it is caught on the way down) */
-tabsEl.addEventListener("mouseleave",e=>{
-  if(!e.target.classList||!e.target.classList.contains("tab-group")) return;
-  shutGroup="";e.target.classList.remove("shut");
-  if(openGroup===e.target.dataset.group){openGroup="";if(!addingStrat&&!renamingStrat)e.target.classList.remove("open")}
-},true);
-document.addEventListener("click",e=>{if(openGroup&&!e.inTabs){openGroup="";renderTabs()}});
-tabsEl.addEventListener("submit",e=>{
+  if(g){                                                       // a category: back to the strategy last viewed in it, or its first
+    const id=g.dataset.grouptab, subs=FundStore.strategies().filter(s=>s.group===id);
+    const to=subs.find(s=>s.id===lastIn[id])||subs[0];
+    addingStrat="";renamingStrat="";
+    if(to) selectTab(to.id); else{viewGroup=id;renderTabs()}   // an empty category still shows its row (admins add a strategy there)
+  }
+}
+function tabsSubmit(e){
   e.preventDefault();
   if(e.target.id==="stratRenameForm"){
     if(renameStrategy(renamingStrat,document.getElementById("stratRename").value)){renamingStrat="";applyLang()}
@@ -370,8 +376,12 @@ tabsEl.addEventListener("submit",e=>{
   }
   const s=createStrategy(document.getElementById("stratName").value,addingStrat);
   if(s){addingStrat="";selectTab(s.id)}
+}
+[tabsEl,stratsEl].forEach(el=>{
+  el.addEventListener("click",tabsClick);
+  el.addEventListener("submit",tabsSubmit);
+  el.addEventListener("keydown",e=>{if(e.key==="Escape"&&(addingStrat||renamingStrat)){addingStrat="";renamingStrat="";renderTabs()}});
 });
-tabsEl.addEventListener("keydown",e=>{if(e.key==="Escape"&&(addingStrat||renamingStrat||openGroup)){addingStrat="";renamingStrat="";openGroup="";renderTabs()}});
 
 /* mouse drag with momentum (touch uses native scrolling) */
 let drag=null, glide=0, justDragged=false;
@@ -549,13 +559,14 @@ function openD(f){
       cls.rows.map(r=>`<tr>${r.map(c=>`<td>${R(f,c)||"—"}</td>`).join("")}</tr>`).join("")}</table></div>${f.classesKeepText?liqText:""}`
     :liqText;
   const notesBlock=notes.length?`<h4>${t("trackRecord")}</h4><p>${notes.map(x=>R(f,x)).join("<br>")}</p>`:"";
-  drawer.innerHTML=`<div class="d-head"><button class="close" onclick="closeD()" aria-label="Close">✕</button>${anon()?"":`<span class="tag">${L(f.tag)}</span>`}<h3>${title(f)}</h3>${anon()?"":`<p>${L(f.mgr)} · ${veh(f)}</p>`}</div>
+  drawer.innerHTML=`<div class="d-head"><button class="close" onclick="closeD()" aria-label="Close">✕</button>${FundStore.isFeatured(f.id)?`<span class="pick-wrap">${PICK_STAR}<em>${t("pickLabel")}</em></span>`:""}${anon()?"":`<span class="tag">${L(f.tag)}</span>`}<h3>${title(f)}</h3>${anon()?"":`<p>${L(f.mgr)} · ${veh(f)}</p>`}</div>
   <div class="d-body">
     <h4>${t("overview")}</h4><p>${R(f,L(f.strategy))}</p>
     <h4>${t("facts")}</h4>
     <div class="facts">
       <div><span>${t("inception")}</span><b>${incShown(f)}</b></div><div><span>${t("aum")}</span><b>${aumText?R(f,aumText):f.aum!=null?money(f.aum):"—"}</b></div>
       <div><span>${t("vehicle")}</span><b>${veh(f)}</b></div><div><span>${t("dealing")}</span><b>${liqTxt(f)}</b></div>
+      ${LX(f.minInit)?`<div class="wide"><span>${t("minInit")}</span><b>${R(f,LX(f.minInit))}</b></div>`:""}
     </div>
     ${ddBlock}
     ${liqBlock}

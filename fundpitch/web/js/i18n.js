@@ -581,3 +581,41 @@ Object.assign(UI.tc,{adminNoteHead:"管理員備註",adminNoteTag:"僅管理員�
 Object.assign(UI.en,{vintHeadSib:"Other Funds in the Strategy",vintCapSib:"Net IRR of the manager's other funds running the same strategy, by the year each started. They are separate funds, shown for context alongside this fund's own returns. Pale bars are funds still investing, so their figures are not final."});
 Object.assign(UI.sc,{vintHeadSib:"同策略其他基金",vintCapSib:"管理人运行同一策略的其他基金的净 IRR，按各基金成立年份排列。它们是独立的基金，与本基金自身业绩一并列示供参考。浅色柱为仍在投资期的基金，数据尚非最终结果。"});
 Object.assign(UI.tc,{vintHeadSib:"同策略其他基金",vintCapSib:"管理人運行同一策略的其他基金的淨 IRR，按各基金成立年份排列。它們是獨立的基金，與本基金自身績效一併列示供參考。淺色柱為仍在投資期的基金，數據尚非最終結果。"});
+
+/* mock portfolio: custom call split */
+Object.assign(UI.en,{mkSplit:"Call split",mkSplitEven:"Equal",mkSplitCustom:"Custom",mkSplitTitle:"Share of each call",
+  mkSplitHelp:"Type the percentage of the total for each call. They must add up to 100%. Changing calls per year or the period starts again from equal calls.",
+  mkSplitTotal:v=>`Total ${v}%`,mkSplitBad:"must be 100% (the plan still uses the last saved split)",mkSplitScale:"Scale to 100%",mkSplitEqual:"Reset to equal",
+  mkPlanC:(n,step,a,b)=>`${n} call${n===1?"":"s"}, custom split${n>1?`, every ${step} month${step===1?"":"s"}`:""}: ${a}${n>1?" – "+b:""}`});
+Object.assign(UI.sc,{mkSplit:"缴款比例",mkSplitEven:"等额",mkSplitCustom:"自定义",mkSplitTitle:"每次缴款占比",
+  mkSplitHelp:"填写每次缴款占缴款总额的百分比，合计须为 100%。更改每年缴款次数或期限后将恢复为等额缴款。",
+  mkSplitTotal:v=>`合计 ${v}%`,mkSplitBad:"须为 100% (目前仍按上次保存的比例计算)",mkSplitScale:"按比例调整至 100%",mkSplitEqual:"恢复等额",
+  mkPlanC:(n,step,a,b)=>`共 ${n} 次，自定义比例${n>1?`，每 ${step} 个月一次`:""}：${a}${n>1?" – "+b:""}`});
+Object.assign(UI.tc,{mkSplit:"繳款比例",mkSplitEven:"等額",mkSplitCustom:"自訂",mkSplitTitle:"每次繳款佔比",
+  mkSplitHelp:"填寫每次繳款佔繳款總額的百分比，合計須為 100%。更改每年繳款次數或期限後將恢復為等額繳款。",
+  mkSplitTotal:v=>`合計 ${v}%`,mkSplitBad:"須為 100% (目前仍按上次儲存的比例計算)",mkSplitScale:"按比例調整至 100%",mkSplitEqual:"恢復等額",
+  mkPlanC:(n,step,a,b)=>`共 ${n} 次，自訂比例${n>1?`，每 ${step} 個月一次`:""}：${a}${n>1?" – "+b:""}`});
+
+/* minimum initial investment (View Fund, Edit Fund) */
+Object.assign(UI.en,{minInit:"Minimum Initial",efMinInit:"Minimum initial investment"});
+Object.assign(UI.sc,{minInit:"最低首次认购额",efMinInit:"最低首次认购额"});
+Object.assign(UI.tc,{minInit:"最低首次認購額",efMinInit:"最低首次認購額"});
+
+/* Chinese names for strategies whose stored name is English (matched without regard to case). A strategy not listed
+   here shows the name the admin typed. */
+const STRAT_ZH={
+  "abl":{sc:"资产支持融资 (ABL)",tc:"資產支持融資 (ABL)"},"abf":{sc:"资产支持融资 (ABF)",tc:"資產支持融資 (ABF)"},
+  "mortgage credit":{sc:"住宅信贷",tc:"住宅信貸"},"royalty":{sc:"特许权收益",tc:"特許權收益"},
+  "corp credit":{sc:"企业信贷",tc:"企業信貸"},"corporate credit":{sc:"企业信贷",tc:"企業信貸"},
+  "distressed & opportunistic":{sc:"困境与机会型",tc:"困境與機會型"},"distress & opportunistic":{sc:"困境与机会型",tc:"困境與機會型"},
+  "gp secondaries":{sc:"GP 二级市场",tc:"GP 二級市場"},"gp secondary market":{sc:"GP 二级市场",tc:"GP 二級市場"},"secondaries":{sc:"二级市场",tc:"二級市場"},
+  "gp stakes":{sc:"GP 股权",tc:"GP 股權"},
+  "infrastructure":{sc:"基础设施",tc:"基礎設施"},"infra":{sc:"基础设施",tc:"基礎設施"},
+  "real estate":{sc:"房地产",tc:"房地產"},"triple net lease":{sc:"三净租赁",tc:"三淨租賃"},
+  "multi-asset":{sc:"多元资产",tc:"多元資產"},"multi asset":{sc:"多元资产",tc:"多元資產"},
+  "multi credit":{sc:"多元信贷",tc:"多元信貸"},"multi-strategy":{sc:"多策略",tc:"多策略"},
+  "liquid credit":{sc:"流动性信贷",tc:"流動性信貸"},"structured credit":{sc:"结构化信贷",tc:"結構化信貸"},"structure credit":{sc:"结构化信贷",tc:"結構化信貸"},
+  "private credit":{sc:"私募信贷",tc:"私募信貸"},"direct lending":{sc:"直接贷款",tc:"直接貸款"},
+  "private equity":{sc:"私募股权",tc:"私募股權"},"pe":{sc:"私募股权",tc:"私募股權"},
+  "hedge fund":{sc:"对冲基金",tc:"對沖基金"},"insurance":{sc:"保险",tc:"保險"},"public equity":{sc:"公开市场股票",tc:"公開市場股票"}
+};

@@ -252,7 +252,12 @@
             "x": 1.2,
             "live": true
           }
-        ]
+        ],
+        "minInit": {
+          "en": "$1M (GP may accept less)",
+          "sc": "$1M (GP 可酌情接受较低金额)",
+          "tc": "$1M (GP 可酌情接受較低金額)"
+        }
       },
       {
         "id": "custom-1795591079442-2",
@@ -862,7 +867,12 @@
             "irr": 15.1,
             "x": 1.8
           }
-        ]
+        ],
+        "minInit": {
+          "en": "$10M (GP may accept less)",
+          "sc": "$10M (GP 可酌情接受较低金额)",
+          "tc": "$10M (GP 可酌情接受較低金額)"
+        }
       },
       {
         "id": "custom-1795591079442-3",
@@ -941,7 +951,12 @@
           "Oaktree",
           "OABF"
         ],
-        "translated": true
+        "translated": true,
+        "minInit": {
+          "en": "$10M",
+          "sc": "$10M",
+          "tc": "$10M"
+        }
       },
       {
         "custom": true,
@@ -1151,7 +1166,12 @@
             ],
             "t": 8.91
           }
-        ]
+        ],
+        "minInit": {
+          "en": "$5M",
+          "sc": "$5M",
+          "tc": "$5M"
+        }
       }
     ],
     "s-1795591188122": [
@@ -2275,7 +2295,12 @@
             "dpi": 0.12,
             "live": true
           }
-        ]
+        ],
+        "minInit": {
+          "en": "$5M (GP may accept less)",
+          "sc": "$5M (GP 可酌情接受较低金额)",
+          "tc": "$5M (GP 可酌情接受較低金額)"
+        }
       },
       {
         "custom": true,
@@ -2418,7 +2443,12 @@
           "Invictus",
           "Verus",
           "Gladiator"
-        ]
+        ],
+        "minInit": {
+          "en": "$5M (GP may accept less)",
+          "sc": "$5M (GP 可酌情接受较低金额)",
+          "tc": "$5M (GP 可酌情接受較低金額)"
+        }
       },
       {
         "custom": true,
@@ -2725,9 +2755,9 @@
           ],
           [
             "2026",
-            3.2,
+            6.3,
             "ytd",
-            6
+            9
           ]
         ],
         "perfNotes": {
@@ -2920,7 +2950,216 @@
           "PG3"
         ],
         "redactAuto": false,
-        "translated": true
+        "translated": true,
+        "minInit": {
+          "en": "$1M (Class I1); $5M (Class I3); $25M (Class I2)",
+          "sc": "$1M (I1 类)；$5M (I3 类)；$25M (I2 类)",
+          "tc": "$1M (I1 類)；$5M (I3 類)；$25M (I2 類)"
+        }
+      },
+      {
+        "custom": true,
+        "vehicle": "private",
+        "redactAuto": false,
+        "translated": true,
+        "id": "custom-1796100000000-0",
+        "name": "HPS Real Assets Lending Company (HREAL)",
+        "mgr": {
+          "en": "HPS Investment Partners"
+        },
+        "tag": {
+          "en": "Multi-Sector Asset-Based Finance · Evergreen",
+          "sc": "多元资产支持融资 · 常青",
+          "tc": "多元資產支持融資 · 常青"
+        },
+        "inception": "2026-08",
+        "isNew": false,
+        "inceptionText": {
+          "en": "10 Aug 2026 (initial close, $25.00 per share);<br>evergreen; HPS asset-based finance since 2011",
+          "sc": "2026年8月10日 (首次关账，每股 $25.00)；<br>常青结构；HPS 资产支持融资 2011 年起",
+          "tc": "2026年8月10日 (首次關帳，每股 $25.00)；<br>常青結構；HPS 資產支持融資 2011 年起"
+        },
+        "aum": 0.22,
+        "aumText": {
+          "en": "$220M gross asset value (2026/9/30)",
+          "sc": "总资产价值 $220M (2026/9/30)",
+          "tc": "總資產價值 $220M (2026/9/30)"
+        },
+        "strategy": {
+          "en": "Income-focused asset-based finance: about 80–90% private ABF across hard assets (equipment leasing, power infrastructure, data centres and fibre, commercial finance), real estate (senior commercial mortgages, mezzanine, triple net lease, non-QM mortgages) and financial assets (music royalties, media and entertainment IP, GP and fund financing, consumer finance, bank capital relief); about 10–20% liquid (broadly syndicated loans, ABS);<br>Portfolio at 2026/9/30: 8 private ABF investments; renewables and storage 57%, real estate debt 13%, commercial finance 11%, IP, sports, music and entertainment 11%, digital infrastructure 4%, traditional energy and power 4%; senior secured 89%; weighted portfolio yield 11.3%; fund leverage 0.4–0.8x;",
+          "sc": "收益导向的资产支持融资：约 80–90% 为私募 ABF，覆盖硬资产 (设备租赁、电力基础设施、数据中心及光纤、商业金融)、房地产 (优先级商业按揭、夹层、三净租赁、Non-QM 按揭) 与金融资产 (音乐版权、媒体及娱乐 IP、GP 及基金融资、消费金融、银行资本释放)；约 10–20% 为流动性资产 (广泛银团贷款、ABS)；<br>2026/9/30 组合：8 项私募 ABF 投资；可再生能源及储能 57%、房地产债务 13%、商业金融 11%、IP、体育、音乐及娱乐 11%、数字基础设施 4%、传统能源及电力 4%；优先级有担保 89%；组合加权收益率 11.3%；基金杠杆 0.4–0.8x；",
+          "tc": "收益導向的資產支持融資：約 80–90% 為私募 ABF，涵蓋硬資產 (設備租賃、電力基礎設施、數據中心及光纖、商業金融)、房地產 (優先級商業按揭、夾層、三淨租賃、Non-QM 按揭) 與金融資產 (音樂版權、媒體及娛樂 IP、GP 及基金融資、消費金融、銀行資本釋放)；約 10–20% 為流動性資產 (廣泛銀團貸款、ABS)；<br>2026/9/30 組合：8 項私募 ABF 投資；可再生能源及儲能 57%、房地產債務 13%、商業金融 11%、IP、體育、音樂及娛樂 11%、數位基礎設施 4%、傳統能源及電力 4%；優先級有擔保 89%；組合加權收益率 11.3%；基金槓桿 0.4–0.8x；"
+        },
+        "hist": [],
+        "perf": [
+          [
+            "2026",
+            2.82,
+            "ytd",
+            9
+          ]
+        ],
+        "monthly": [
+          {
+            "y": "2026",
+            "m": [
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              2.17,
+              0.64,
+              null,
+              null,
+              null
+            ],
+            "t": 2.82
+          }
+        ],
+        "perfCaption": {
+          "en": "Series I Class I, net. 2026 runs from launch on 10 August to 30 September. The August figure (2.17%) is worked out from the since-inception and September returns.",
+          "sc": "Series I Class I，扣费后。2026 年自 8 月 10 日成立起至 9 月 30 日。8 月数字 (2.17%) 由成立以来回报与 9 月回报推算。",
+          "tc": "Series I Class I，扣費後。2026 年自 8 月 10 日成立起至 9 月 30 日。8 月數字 (2.17%) 由成立以來回報與 9 月回報推算。"
+        },
+        "perfNotes": {
+          "en": [
+            "Series I Class I: September +0.64%, since inception +2.82% net (not annualized); NAV $25.49 per share (2026/9/30)",
+            "Series II Class I: September +0.86%, since inception +3.38% net; NAV $25.57",
+            "Monthly distributions: September $0.1337 per Series I Class I share (base $0.1146 + variable $0.0191), about 6.3% a year on NAV",
+            "HPS asset-based finance since 2011: $30bn invested across 190+ investments (2025/12/31)",
+            "HPS / BlackRock Private Financing Solutions AUM $394bn, of which asset-based finance $44bn (2026/6/30)"
+          ],
+          "sc": [
+            "Series I Class I：9 月 +0.64%，成立以来净回报 +2.82% (未年化)；每股 NAV $25.49 (2026/9/30)",
+            "Series II Class I：9 月 +0.86%，成立以来净回报 +3.38%；每股 NAV $25.57",
+            "按月派息：9 月 Series I Class I 每股 $0.1337 (基础 $0.1146 + 浮动 $0.0191)，按 NAV 年化约 6.3%",
+            "HPS 资产支持融资 2011 年起：累计投资 $30bn，190+ 项投资 (2025/12/31)",
+            "HPS / BlackRock Private Financing Solutions 管理规模 $394bn，其中资产支持融资 $44bn (2026/6/30)"
+          ],
+          "tc": [
+            "Series I Class I：9 月 +0.64%，成立以來淨回報 +2.82% (未年化)；每股 NAV $25.49 (2026/9/30)",
+            "Series II Class I：9 月 +0.86%，成立以來淨回報 +3.38%；每股 NAV $25.57",
+            "按月派息：9 月 Series I Class I 每股 $0.1337 (基礎 $0.1146 + 浮動 $0.0191)，按 NAV 年化約 6.3%",
+            "HPS 資產支持融資 2011 年起：累計投資 $30bn，190+ 項投資 (2025/12/31)",
+            "HPS / BlackRock Private Financing Solutions 管理規模 $394bn，其中資產支持融資 $44bn (2026/6/30)"
+          ]
+        },
+        "target": null,
+        "liq": {
+          "en": "Quarterly, 5% of NAV",
+          "sc": "每季度，5% NAV",
+          "tc": "每季度，5% NAV"
+        },
+        "liqFull": {
+          "en": "Evergreen, perpetually offered; monthly subscriptions at NAV (fully funded); monthly distributions;<br>Quarterly repurchases of up to 5% of shares at NAV (at the board's discretion); 5% early redemption deduction within one year of subscription;<br>Performance fee 10% of net investment income over a 5% hurdle with catch-up, paid quarterly, plus 10% of realized capital gains, paid annually; management and performance fees waived for six months after the initial close;<br>Series I (US corporation, Form 1099; non-US investors receive 1042-S) or Series II (partnership, K-1); accredited investors only",
+          "sc": "常青结构，持续发行；每月按 NAV 认购 (全额缴付)；按月派息；<br>每季度按 NAV 回购最多 5% 份额 (由董事会决定)；认购后一年内赎回扣减 5%；<br>业绩报酬为净投资收益超过 5% 门槛部分的 10% (设 catch-up，按季支付)，另收已实现资本利得的 10% (按年支付)；首次关账后六个月内免收管理费及业绩报酬；<br>Series I (美国公司，Form 1099；非美国投资者收到 1042-S) 或 Series II (合伙，K-1)；仅限合格投资者",
+          "tc": "常青結構，持續發行；每月按 NAV 認購 (全額繳付)；按月派息；<br>每季度按 NAV 回購最多 5% 份額 (由董事會決定)；認購後一年內贖回扣減 5%；<br>業績報酬為淨投資收益超過 5% 門檻部分的 10% (設 catch-up，按季支付)，另收已實現資本利得的 10% (按年支付)；首次關帳後六個月內免收管理費及業績報酬；<br>Series I (美國公司，Form 1099；非美國投資者收到 1042-S) 或 Series II (合夥，K-1)；僅限合格投資者"
+        },
+        "classes": {
+          "en": {
+            "head": [
+              "Class",
+              "Management Fee",
+              "Servicing / Distribution Fee",
+              "Minimum Initial"
+            ],
+            "rows": [
+              [
+                "I",
+                "1.25%",
+                "None",
+                "$1,000,000"
+              ],
+              [
+                "D",
+                "1.25%",
+                "0.25%",
+                "$2,500"
+              ],
+              [
+                "S",
+                "1.25%",
+                "0.85%",
+                "$2,500"
+              ]
+            ]
+          },
+          "sc": {
+            "head": [
+              "份额类别",
+              "管理费",
+              "服务 / 分销费",
+              "最低首次认购"
+            ],
+            "rows": [
+              [
+                "I",
+                "1.25%",
+                "无",
+                "$1,000,000"
+              ],
+              [
+                "D",
+                "1.25%",
+                "0.25%",
+                "$2,500"
+              ],
+              [
+                "S",
+                "1.25%",
+                "0.85%",
+                "$2,500"
+              ]
+            ]
+          },
+          "tc": {
+            "head": [
+              "份額類別",
+              "管理費",
+              "服務 / 分銷費",
+              "最低首次認購"
+            ],
+            "rows": [
+              [
+                "I",
+                "1.25%",
+                "無",
+                "$1,000,000"
+              ],
+              [
+                "D",
+                "1.25%",
+                "0.25%",
+                "$2,500"
+              ],
+              [
+                "S",
+                "1.25%",
+                "0.85%",
+                "$2,500"
+              ]
+            ]
+          }
+        },
+        "classesKeepText": true,
+        "note": {
+          "en": "Source: HPS Real Assets Lending Company LP (HREAL) presentation (Sep 2026) — strategy p3 and p15, portfolio p16 (2026/9/30), net performance and distributions p18–19 (2026/9/30), key terms p23; HPS platform p10–11. Returns are unaudited and net of fees; the fee waiver for the first six months lifts early returns.",
+          "sc": "来源: HPS Real Assets Lending Company LP (HREAL) 介绍材料 (2026 年 9 月)——策略 p3、p15，组合 p16 (2026/9/30)，净回报及派息 p18–19 (2026/9/30)，主要条款 p23；HPS 平台 p10–11。回报未经审计、为扣费后数据；首六个月免收费用会抬高早期回报。",
+          "tc": "來源: HPS Real Assets Lending Company LP (HREAL) 介紹材料 (2026 年 9 月)——策略 p3、p15，組合 p16 (2026/9/30)，淨回報及派息 p18–19 (2026/9/30)，主要條款 p23；HPS 平台 p10–11。回報未經審計、為扣費後數據；首六個月免收費用會抬高早期回報。"
+        },
+        "redact": [
+          "BlackRock",
+          "HREAL",
+          "HPS"
+        ],
+        "minInit": {
+          "en": "$1M (Class I); $2,500 (Class D / S)",
+          "sc": "$1M (I 类)；$2,500 (D / S 类)",
+          "tc": "$1M (I 類)；$2,500 (D / S 類)"
+        }
       }
     ],
     "s-1795700000000": [
@@ -3049,7 +3288,12 @@
             "dpi": 0.45,
             "live": true
           }
-        ]
+        ],
+        "minInit": {
+          "en": "€10M (subject to GP discretion)",
+          "sc": "€10M (GP 可酌情调整)",
+          "tc": "€10M (GP 可酌情調整)"
+        }
       },
       {
         "id": "custom-1795800000000-2",
@@ -3668,7 +3912,12 @@
             "x": 1.3,
             "live": true
           }
-        ]
+        ],
+        "minInit": {
+          "en": "$10M",
+          "sc": "$10M",
+          "tc": "$10M"
+        }
       }
     ],
     "s-1795800000002": [
@@ -4426,7 +4675,12 @@
         "redact": [
           "Barings",
           "REDIF"
-        ]
+        ],
+        "minInit": {
+          "en": "$5M",
+          "sc": "$5M",
+          "tc": "$5M"
+        }
       },
       {
         "id": "custom-1795800000000-10",
@@ -4538,7 +4792,12 @@
             "irr": 12,
             "live": true
           }
-        ]
+        ],
+        "minInit": {
+          "en": "$25M (GP may accept less)",
+          "sc": "$25M (GP 可酌情接受较低金额)",
+          "tc": "$25M (GP 可酌情接受較低金額)"
+        }
       },
       {
         "id": "custom-1795800000000-11",
@@ -4746,7 +5005,12 @@
             "x": 1.19,
             "live": true
           }
-        ]
+        ],
+        "minInit": {
+          "en": "$5M",
+          "sc": "$5M",
+          "tc": "$5M"
+        }
       }
     ],
     "s-1796000000000": [
@@ -4930,7 +5194,12 @@
         },
         "redact": [
           "Partners Group"
-        ]
+        ],
+        "minInit": {
+          "en": "$1M (Class I); $10K (Class PC / PR)",
+          "sc": "$1M (I 类)；$10K (PC / PR 类)",
+          "tc": "$1M (I 類)；$10K (PC / PR 類)"
+        }
       }
     ]
   },
@@ -5551,7 +5820,12 @@
             ],
             "t": 4.18
           }
-        ]
+        ],
+        "minInit": {
+          "en": "$5M (Class CS / B, Series L); $50M (Series A / F)",
+          "sc": "$5M (CS / B 类、L 系列)；$50M (A / F 系列)",
+          "tc": "$5M (CS / B 類、L 系列)；$50M (A / F 系列)"
+        }
       },
       "strat": "illiquid"
     },
@@ -6128,7 +6402,12 @@
         "isNew": false,
         "target": null,
         "perfNotes": [],
-        "redact": []
+        "redact": [],
+        "minInit": {
+          "en": "$5M (Class N)",
+          "sc": "$5M (N 类)",
+          "tc": "$5M (N 類)"
+        }
       },
       "strat": "monthly"
     },
@@ -6509,7 +6788,12 @@
         "target": null,
         "hist": [],
         "perfNotes": [],
-        "redact": []
+        "redact": [],
+        "minInit": {
+          "en": "1,000,000 in the class currency (I classes)",
+          "sc": "1,000,000 (按份额类别货币计，I 类)",
+          "tc": "1,000,000 (按份額類別貨幣計，I 類)"
+        }
       },
       "strat": "liquid"
     }
@@ -6539,5 +6823,13 @@
     "b-liquid-0",
     "b-illiquid-0"
   ],
-  "mock": []
+  "mock": [
+    {
+      "id": "b-liquid-0",
+      "amount": 10,
+      "perYear": 4,
+      "years": 1,
+      "start": "2026-12"
+    }
+  ]
 }
