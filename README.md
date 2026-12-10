@@ -525,6 +525,16 @@ site shows the latest month, in Chinese unless the visitor switched the language
 
 - **Fund performance**: the cash income table (现金收息, kind
   `performance`), drawn as a real table (sticky header, completion shading).
+- **Annual budget** (年度预算, kind `yearplan`), right after Fund performance:
+  one sheet per **year**, not per month (`#/factors/yearplan/<YYYY>`, stored
+  as `factors/data/yearplan/<YYYY>.json`; the pickers and the upload ask for a
+  year only). Claude reads every table of the uploaded sheet: the main budget
+  table with its column groups (新增) and notes column, and the smaller tables
+  beside or under it (项目退出, 预算, Equity / Asset). Each is drawn as a real
+  table, and the cells filled with a colour on the sheet keep that colour. Each
+  table is checked against its first total row, counting only the rows above
+  it, or against the rows' average for an Average row. The summary rows under
+  a total (考虑OTF退出) are left out of the check.
 - **Budget completion**: the budget completion slide, drawn as real charts
   (budget against actual, stacked monthly parts, the slide's commentary).
 - **Annual performance** (全年表现): the year's two tables for the month, one

@@ -184,3 +184,35 @@
   #view-factors .ff-block.row .ff-notes{margin:12px 0 14px}
   #view-factors .ff-section > header{padding:10px 12px}
 }
+
+/* the annual budget sheet: one table after another, its filled cells and its notes column as on the sheet */
+#view-factors .ff-yp{margin:0 0 22px}
+#view-factors .ff-yp-title{margin:18px 0 8px; font-size:15px; color:var(--navy-700)}
+#view-factors .ff-table td.txt{text-align:left; white-space:normal; min-width:150px; max-width:260px; color:var(--ink-2)}
+#view-factors .ff-table td.mk-orange,#view-factors .ff-table th.mk-orange{background:#FBDCCB !important}
+#view-factors .ff-table td.mk-yellow,#view-factors .ff-table th.mk-yellow{background:#FFE08A !important}
+#view-factors .ff-table td.mk-green,#view-factors .ff-table th.mk-green{background:#D7EED8 !important}
+#view-factors .ff-table td.mk-blue,#view-factors .ff-table th.mk-blue{background:#D8E7F8 !important}
+#view-factors .ff-table td.mk-grey,#view-factors .ff-table th.mk-grey{background:#E6E8EC !important}
+/* the annual budget: the main table on the left, compact, in two thirds of the width; the smaller
+   tables in the third to its right, one under the other, as wide as the column and together as tall
+   as the main table (their rows grow to fill it). Below about 1280px wide the column goes under it. */
+#view-factors .ff-yp .ff-tablewrap{max-height:none}
+#view-factors .ff-yp-grid{display:grid; grid-template-columns:minmax(0, 2fr) minmax(0, 1fr); gap:24px; align-items:stretch}
+#view-factors .ff-yp-main{min-width:0}
+#view-factors .ff-yp-main .ff-yp{margin:0}
+#view-factors .ff-yp-main .ff-table{font-size:12.2px}
+#view-factors .ff-yp-main .ff-table th,#view-factors .ff-yp-main .ff-table td{padding:6px 7px}
+#view-factors .ff-yp-main .ff-table thead th.wrap{min-width:56px; max-width:96px}
+#view-factors .ff-yp-main .ff-table td.txt{min-width:96px; max-width:140px; font-size:11.8px; line-height:1.35}
+#view-factors .ff-yp-side{display:flex; flex-direction:column; gap:16px; min-width:0}
+#view-factors .ff-yp-side .ff-yp{margin:0; display:flex; flex-direction:column; flex-basis:auto; min-height:0}
+#view-factors .ff-yp-side .ff-yp-title{margin:0 0 6px}
+#view-factors .ff-yp-side .ff-tablewrap{flex:1 1 auto; display:flex; flex-direction:column}
+#view-factors .ff-yp-side .ff-table{flex:1 1 auto; font-size:12.8px}
+#view-factors .ff-yp-side .ff-table th,#view-factors .ff-yp-side .ff-table td{padding:6px 12px}
+#view-factors .ff-yp-side .ff-table td.txt{min-width:0; max-width:180px}
+@media (max-width: 1280px){
+  #view-factors .ff-yp-grid{grid-template-columns:minmax(0, 1fr)}
+  #view-factors .ff-yp-side .ff-yp{flex-grow:0 !important}
+}

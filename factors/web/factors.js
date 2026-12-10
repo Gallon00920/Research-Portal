@@ -13,10 +13,13 @@
 (function () {
 'use strict';
 
-const TABS = ['performance', 'budget', 'annual'];
+const TABS = ['performance', 'yearplan', 'budget', 'annual'];
 // the kinds of each sub-tab, in page order; every kind has its own months, uploads, notes and dates.
 // The address names the sub-tab: #/factors/<tab>[/<YYYY-MM>] (a kind's name is taken as its sub-tab)
-const KINDS = {performance: ['performance'], annual: ['returns', 'calls'], budget: ['budget']};
+const KINDS = {performance: ['performance'], yearplan: ['yearplan'], annual: ['returns', 'calls'], budget: ['budget']};
+// kinds filed by year, not by month (#/factors/yearplan/2027): the annual budget sheet
+const YEARLY = ['yearplan'];
+function yearly(kindOrTab) { return YEARLY.includes(kindOrTab) || (KINDS[kindOrTab] || []).some((k) => YEARLY.includes(k)); }
 function kindTab(kind) { return TABS.find((tab) => KINDS[tab].includes(kind)) || null; }
 const SVG_NS = 'http://www.w3.org/2000/svg';
 // one blue ramp for the parts of an actual bar: dark (earliest) -> light (latest)
@@ -27,7 +30,9 @@ const MAX_BYTES = 5 * 1024 * 1024;
 
 const STR = {
   en: {
-    tab_performance: 'Fund performance', tab_annual: 'Annual performance', tab_budget: 'Budget completion',
+    tab_performance: 'Fund performance', tab_annual: 'Annual performance', tab_budget: 'Budget completion', tab_yearplan: 'Annual budget',
+    kind_yearplan: 'Annual budget', up_hint_year: 'Claude reads the image and rebuilds each of its tables for the year you choose.',
+    up_replace_year: 'This year already has data. Uploading replaces it.',
     kind_performance: 'Cash income', kind_calls: 'Calls & distributions', kind_returns: 'Total return', kind_budget: 'Budget completion',
     up_kind: 'Table', empty_kind: 'No "{kind}" table for this month yet',
     key_yield: 'Distribution yield', key_yhi: '8% or more on calls', key_ylo: 'quarter below 2%',
@@ -69,7 +74,9 @@ const STR = {
     view_actions: 'View progress',
   },
   cn: {
-    tab_performance: '基金表现', tab_annual: '全年表现', tab_budget: '预算完成度',
+    tab_performance: '基金表现', tab_annual: '全年表现', tab_budget: '预算完成度', tab_yearplan: '年度预算',
+    kind_yearplan: '年度预算', up_hint_year: 'Claude 会读取图片，并按所选年份把其中每张表还原为真实表格。',
+    up_replace_year: '该年份已有数据，上传后将被替换。',
     kind_performance: '现金收息', kind_calls: 'Call款与派息', kind_returns: '总体收益率', kind_budget: '预算完成度',
     up_kind: '表格', empty_kind: '本月尚无“{kind}”表格',
     key_yield: '派息率', key_yhi: '按Call款 8% 及以上', key_ylo: '季度低于 2%',
@@ -135,6 +142,7 @@ function s(tag, attrs, text) {
 }
 function locale() { return state.lang === 'cn' ? 'zh-CN' : 'en-US'; }
 function monthLabel(ym) {
+  if (/^\d{4}$/.test(ym || '')) return state.lang === 'cn' ? ym + '年' : ym;  // a period filed by year
   const [y, m] = ym.split('-').map(Number);
   return new Date(y, m - 1, 1).toLocaleDateString(locale(), {year: 'numeric', month: 'long'});
 }
@@ -164,7 +172,8 @@ function LQ(text) {
   const en = english();
   if (!en || !text) return text;
   let out = text;
-  ((state.doc && state.doc.columns) || []).forEach((c) => { if (c.label && en[c.label]) out = out.split(c.label).join(en[c.label]); });
+  const cols = ((state.doc && state.doc.columns) || []).concat(...((state.doc && state.doc.tables) || []).map((tb) => tb.columns || []));
+  cols.forEach((c) => { if (c.label && en[c.label]) out = out.split(c.label).join(en[c.label]); });
   return en[text] || out;
 }
 /* an amount as printed on the slide: 万 (10,000) and 亿 (100 million) become millions in English,
@@ -186,6 +195,12 @@ function lacksEnglish(doc) {
   (doc.columns || []).forEach((c) => { add(c.group); add(c.label); });
   (doc.rows || []).forEach((r) => add(r.name));
   (doc.footnotes || []).forEach(add);
+  (doc.tables || []).forEach((tb) => {
+    add(tb.title); add(tb.name_header);
+    (tb.columns || []).forEach((c) => { add(c.group); add(c.label); });
+    (tb.rows || []).forEach((r) => { add(r.name); (tb.columns || []).forEach((c, j) => { if (c.type === 'text') add((r.text || [])[j]); }); });
+    (tb.footnotes || []).forEach(add);
+  });
   (doc.sections || []).forEach((sec) => {
     add(sec.title);
     (sec.blocks || []).forEach((b) => {
@@ -253,6 +268,7 @@ function build() {
   card.appendChild(body);
 
   ys.addEventListener('change', () => {
+    if (yearly(state.tab)) { go(state.tab, ys.value); return; }
     const inYear = months(state.tab).filter((m) => m.startsWith(ys.value + '-'));
     go(state.tab, inYear[inYear.length - 1] || null);
   });
@@ -284,6 +300,7 @@ function paintShell() {
   all.filter((m) => m.startsWith(year + '-')).forEach((m) => { const o = h('option', null, monthName(Number(m.slice(5)))); o.value = m; ms.appendChild(o); });
   if (state.ym) ms.value = state.ym;
   ys.disabled = years.length === 0; ms.disabled = all.length === 0;
+  ms.parentNode.hidden = yearly(state.tab);
   paintUploadDialog();
 }
 
@@ -378,7 +395,9 @@ function renderDoc(body, doc, kind) {
     n.appendChild(action(t(doc.notes && doc.notes.length ? 'note_edit' : 'note_add'), false));
     body.appendChild(n);
   }
-  if (kind === 'budget') renderBudget(body, doc); else { watchWidth(null); renderPerformance(body, doc); }
+  if (kind === 'budget') renderBudget(body, doc);
+  else if (kind === 'yearplan') { watchWidth(null); renderYearPlan(body, doc); }
+  else { watchWidth(null); renderPerformance(body, doc); }
   const meta = h('div', 'ff-meta');
   let when = doc.extracted_at || '';
   try { when = new Date(doc.extracted_at).toLocaleDateString(locale(), {year: 'numeric', month: 'short', day: 'numeric'}); } catch (e) {}
@@ -424,7 +443,30 @@ function completionClass(v) {
   if (v > 0) return 'c-neg1';
   return 'c-neg2';
 }
-function renderPerformance(body, doc) {
+/* the annual budget sheet: each of its tables, as the fund performance table is drawn, with the
+   sheet's own filled cells and its notes column written out */
+function renderYearPlan(body, doc) {
+  // the main table on the left (two thirds of the width), the smaller tables one under the other in
+  // the third to its right, as wide as that column and together as tall as the main table, in the
+  // order they are stored (below the main table when the screen is too narrow for both)
+  const tables = doc.tables || [];
+  const size = (tb) => (tb.rows || []).length * ((tb.columns || []).length + 1);
+  const main = tables.reduce((a, tb) => (a && size(a) >= size(tb) ? a : tb), null);
+  const grid = h('div', 'ff-yp-grid'), left = h('div', 'ff-yp-main'), right = h('div', 'ff-yp-side');
+  grid.appendChild(left); grid.appendChild(right);
+  body.appendChild(grid);
+  tables.forEach((tb) => {
+    const sec = h('div', 'ff-yp' + (tb === main ? ' main' : ''));
+    if (tb.title) sec.appendChild(h('h3', 'ff-yp-title', L(tb.title)));
+    (tb === main ? left : right).appendChild(sec);
+    // beside the main table the small tables share its height, each in proportion to its rows
+    if (tb !== main) sec.style.flexGrow = String((tb.rows || []).length + 1);
+    renderPerformance(sec, tb, {marks: true, text: true});
+  });
+  if (!right.children.length) right.remove();
+}
+function renderPerformance(body, doc, opts) {
+  opts = opts || {};
   const cols = doc.columns || [], rows = doc.rows || [];
   const wrap = h('div', 'ff-tablewrap');
   const table = h('table', 'ff-table');
@@ -452,17 +494,25 @@ function renderPerformance(body, doc) {
   }
   thead.appendChild(r1);
   if (r2.children.length) thead.appendChild(r2);
-  table.appendChild(thead);
+  // a table of the annual budget printed without a header row has none here either
+  if (!(opts.text && !doc.name_header && cols.every((c) => !c.label && !c.group))) table.appendChild(thead);
 
   const tbody = h('tbody');
   rows.forEach((row) => {
     const tr = h('tr', row.total ? 'total' : '');
     const name = h('th', null, L(row.name)); name.scope = 'row';
     tr.appendChild(name);
+    const marks = {};
+    if (opts.marks) (row.marks || []).forEach((m) => { marks[m.col] = m.color; });
+    if (marks[-1]) name.classList.add('mk-' + marks[-1]);
     cols.forEach((c, j) => {
       const text = (row.text || [])[j], v = (row.cells || [])[j];
-      const td = h('td', null, text === undefined || text === '' ? '-' : text);
+      const isText = opts.text && c.type === 'text';
+      const blank = text === undefined || text === '' || (isText && text === '-');  // an empty note is left empty
+      const td = h('td', null, blank ? (isText ? '' : '-') : (isText ? L(text) : text));
       const cls = [];
+      if (isText) cls.push('txt');
+      if (marks[j]) cls.push('mk-' + marks[j]);
       if (groupStart[j]) cls.push('g-start');
       if (v === null || v === undefined) cls.push('nil');
       else if (v < 0) cls.push('neg');
@@ -897,15 +947,17 @@ function paintKindOptions(keep) {
   selKind.parentNode.hidden = kinds.length < 2;
 }
 function uploadTarget() {
-  const year = Number($('ffUpYear').value), month = Number($('ffUpMonth').value);
-  return {tab: $('ffUpTab').value, kind: $('ffUpKind').value, year, month, ym: year + '-' + String(month).padStart(2, '0')};
+  const year = Number($('ffUpYear').value), month = Number($('ffUpMonth').value), kind = $('ffUpKind').value;
+  if (yearly(kind)) return {tab: $('ffUpTab').value, kind, year, month: 0, ym: String(year)};
+  return {tab: $('ffUpTab').value, kind, year, month, ym: year + '-' + String(month).padStart(2, '0')};
 }
 function paintReplaceHint() {
   const hint = $('ffUpHint'); if (!hint) return;
-  const tg = uploadTarget();
+  const tg = uploadTarget(), byYear = yearly(tg.kind);
+  $('ffUpMonth').parentNode.hidden = byYear;
   const exists = kindMonths(tg.kind).includes(tg.ym);
-  hint.textContent = t('up_hint') + (exists ? ' ' : '');
-  if (exists) hint.appendChild(h('b', 'ff-replace', t('up_replace')));
+  hint.textContent = t(byYear ? 'up_hint_year' : 'up_hint') + (exists ? ' ' : '');
+  if (exists) hint.appendChild(h('b', 'ff-replace', t(byYear ? 'up_replace_year' : 'up_replace')));
 }
 function setMsg(text, cls) { const m = $('ffUpMsg'); m.className = 'form-msg' + (cls ? ' ' + cls : ''); m.textContent = text || ''; }
 /* opens on the kind given, else the sub-tab's first. forMonth: the month on screen is kept (the empty
@@ -917,7 +969,8 @@ function openUpload(kind, forMonth) {
   paintKindOptions(kind);
   const all = kindMonths(kind), last = all[all.length - 1];
   let y = now.getFullYear(), m = now.getMonth() + 1;
-  if (forMonth && state.ym) { y = Number(state.ym.slice(0, 4)); m = Number(state.ym.slice(5)); }
+  if (forMonth && state.ym) { y = Number(state.ym.slice(0, 4)); m = Number(state.ym.slice(5)) || m; }
+  else if (last && yearly(kind)) y = Number(last) + 1;  // the next year's budget
   else if (last) { y = Number(last.slice(0, 4)); m = Number(last.slice(5)) + 1; if (m > 12) { m = 1; y += 1; } }
   $('ffUpYear').value = y; $('ffUpMonth').value = String(m);
   $('ffFile').value = ''; $('ffOverlay')._pick(null);
@@ -1132,6 +1185,7 @@ function buildMoveDialog() {
 function moveMsg(text, cls) { const m = $('ffMoveMsg'); m.className = 'form-msg' + (cls ? ' ' + cls : ''); m.textContent = text || ''; }
 function moveTarget() {
   const year = Number($('ffMoveYear').value), month = Number($('ffMoveMonth').value);
+  if (yearly(state.moveKind)) return {year, month: 0, ym: String(year)};
   return {year, month, ym: year + '-' + String(month).padStart(2, '0')};
 }
 /* show the "replace" tick only when the chosen month already holds other data */
@@ -1158,7 +1212,8 @@ function openMove(kind) {
   const sel = $('ffMoveMonth'); sel.textContent = '';
   for (let m = 1; m <= 12; m++) { const o = h('option', null, monthName(m)); o.value = String(m); sel.appendChild(o); }
   $('ffMoveYear').value = state.ym.slice(0, 4);
-  sel.value = String(Number(state.ym.slice(5)));
+  sel.value = String(Number(state.ym.slice(5)) || 1);
+  sel.parentNode.hidden = yearly(kind);
   $('ffMoveReplace').checked = false;
   paintMoveTarget();
   $('ffMoveOverlay').classList.add('open');

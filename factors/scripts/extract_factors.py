@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Investment performance (fund key factors): turn an uploaded image (a slide or a table screenshot) into data.
 
-Two tabs, one month per file:
+Kinds of upload, one month per file (one year per file for the annual budget):
   performance   the fund performance table            -> a real HTML table on the site
   budget        the budget completion slide (charts)  -> real charts on the site
+  yearplan      the annual budget sheet (年度预算)     -> its tables, rebuilt as real tables
 
 Claude reads the image and transcribes it into a fixed JSON shape (structured output, every
 value kept as the text printed in the image); this script then parses the numbers, runs
@@ -11,7 +12,7 @@ arithmetic checks (totals, stacked segments) and writes the result. A known gap 
 with an automatic note instead of a warning: the budget total of the fund performance table
 includes projects the table hides, listed in factors/config.json. Output:
 
-  factors/data/<tab>/<YYYY-MM>.json     the data the page renders
+  factors/data/<tab>/<YYYY-MM>.json     the data the page renders (<YYYY>.json for the annual budget)
   factors/data/<tab>/<YYYY-MM>.<ext>    the uploaded image, kept for checking
   factors/data/index.json               which months exist for each tab
 
@@ -56,14 +57,16 @@ CONFIG = ROOT / "config.json"
 
 # performance / calls / returns are tables (the three sections of the Fund performance sub-tab);
 # budget is the chart slide of the Budget completion sub-tab
-TABS = ("performance", "calls", "returns", "budget")
+TABS = ("performance", "calls", "returns", "budget", "yearplan")
 TABLE_TABS = ("performance", "calls", "returns")
+# kinds filed by year, not by month: the annual budget (年度预算) of a year
+YEAR_TABS = ("yearplan",)
 DEFAULT_MODEL = "claude-opus-5-5"
 MEDIA_TYPES = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".gif": "image/gif"}
 MAX_IMAGE_BYTES = 5 * 1024 * 1024
-INCOMING_RE = re.compile(r"^(" + "|".join(TABS) + r")-(\d{4})-(\d{2})\.(png|jpe?g|webp|gif)$", re.I)
-# a request to file a month under another date: {"to": "YYYY-MM", "replace": false}
-MOVE_RE = re.compile(r"^(" + "|".join(TABS) + r")-(\d{4}-\d{2})\.move\.json$", re.I)
+INCOMING_RE = re.compile(r"^(" + "|".join(TABS) + r")-(\d{4})(?:-(\d{2}))?\.(png|jpe?g|webp|gif)$", re.I)
+# a request to file a month under another date: {"to": "YYYY-MM", "replace": false} ("YYYY" for a year)
+MOVE_RE = re.compile(r"^(" + "|".join(TABS) + r")-(\d{4}(?:-\d{2})?)\.move\.json$", re.I)
 
 
 class ExtractionError(Exception):
@@ -86,6 +89,19 @@ def month_key(year: int, month: int) -> str:
     if not (2000 <= int(year) <= 2100 and 1 <= int(month) <= 12):
         raise ExtractionError(f"invalid year/month: {year}-{month}")
     return f"{int(year):04d}-{int(month):02d}"
+
+
+def period_key(tab: str, year: int, month: int | None) -> str:
+    """The file name of a period: YYYY-MM, or YYYY for a kind filed by year (the month is ignored)."""
+    if tab in YEAR_TABS:
+        if not 2000 <= int(year) <= 2100:
+            raise ExtractionError(f"invalid year: {year}")
+        return f"{int(year):04d}"
+    return month_key(year, int(month or 0))
+
+
+def valid_key(tab: str, key: str) -> bool:
+    return tab in TABS and bool(re.fullmatch(r"\d{4}" if tab in YEAR_TABS else r"\d{4}-\d{2}", str(key)))
 
 
 # ------------------------------------------------------------------ what Claude returns
@@ -125,6 +141,19 @@ RAW_SCHEMAS: dict[str, dict[str, Any]] = {
     }),
 }
 
+_TABLE = _obj({
+    "title": _STR,
+    "name_header": _STR,
+    "columns": {"type": "array", "items": _obj({"label": _STR, "group": _STR})},
+    "rows": {"type": "array", "items": _obj({
+        "name": _STR,
+        "is_total": {"type": "boolean"},
+        "cells": _STRS,
+        "marks": {"type": "array", "items": _obj({"col": {"type": "integer"}, "color": {"type": "string", "enum": ["orange", "yellow", "green", "blue", "grey"]}})},
+    })},
+    "footnotes": _STRS,
+})
+RAW_SCHEMAS["yearplan"] = _obj({"title": _STR, "tables": {"type": "array", "items": _TABLE}})
 RAW_SCHEMAS["calls"] = RAW_SCHEMAS["performance"]
 RAW_SCHEMAS["returns"] = RAW_SCHEMAS["performance"]
 
@@ -151,6 +180,18 @@ Keep the original language of every label; do not translate.""",
 
 Keep the original language of every label and note; do not translate.""",
 }
+PROMPTS["yearplan"] = """This image is an annual budget sheet from an internal investment report (年度预算): a spreadsheet screenshot with a main table of each fund's budget for the year, last year's income, the difference with notes, new capital calls and repayments, and smaller tables beside or under it (project exits, the budget net of loans, equity and asset balances by quarter). Transcribe every table exactly so each can be rebuilt as a real table. Accuracy matters more than anything else here: these are financial figures, so read every digit carefully and never estimate or fill in a value you cannot see. A figure printed in parentheses is negative: keep the parentheses.
+
+- title: the sheet's title if one is printed, otherwise an empty string.
+- tables: every separate table, in reading order (top to bottom, left to right). A table is a block of cells with its own header row; blocks separated by empty rows or columns are separate tables.
+  - title: the table's caption if one is printed above it, otherwise an empty string.
+  - name_header: the header of the first column (empty if that header cell is empty). For a table whose first column has no header but whose label is written above the table in bold (for example 预算), use that label as the title.
+  - columns: every column after the first, left to right. `label` is the column's header with line breaks joined by a space. `group` is a header that spans above several columns (for example 新增 over the last four columns); use an empty string when nothing spans above the column. A column of written notes is a column like any other (label "Notes").
+  - rows: every row top to bottom; leave out rows that are completely empty. `name` is the first cell. `cells` has exactly one entry per column, in column order, written exactly as printed: keep thousands separators, decimals, percent signs and parentheses ("1,713,111", "(418,512)", "229,750.00"). A dash or an empty cell is "-"; a note is copied word for word. Set is_total to true for a total or summary row (Total, Net, Average) and for the summary rows printed under a total (for example 考虑OTF退出, "OTF + Guggenheim退出"); false for the funds and items above the total.
+  - marks: the cells of the row that are filled with a colour, each with `col` (the cell's position in `cells`, counted from 0; -1 for the row's first cell) and the nearest `color`: "orange" for a salmon or peach fill, "yellow" for a yellow or amber fill, "green", "blue" or "grey". Header colours, white cells and selection borders are not marks. An empty list when no cell of the row is filled.
+  - footnotes: notes printed under the table (for example a line starting with *), one string each; an empty list if none.
+
+Keep the original language of every label and note; do not translate."""
 # the two other tables of the Fund performance sub-tab: same transcription rules, different subject
 _TABLE_RULES = PROMPTS["performance"].split("\n", 1)[1]
 PROMPTS["calls"] = ("This image is a table of each fund's capital calls and distributions for the year from an internal investment report "
@@ -290,6 +331,19 @@ def text_strings(doc: dict[str, Any]) -> dict[str, list[str]]:
             add(labels, row.get("name"))
         for note in doc.get("footnotes") or []:
             add(notes, note)
+    for table in doc.get("tables") or []:  # annual budget sheet
+        add(labels, table.get("title"))
+        add(labels, table.get("name_header"))
+        for col in table.get("columns") or []:
+            add(labels, col.get("group"))
+            add(labels, col.get("label"))
+        for row in table.get("rows") or []:
+            add(labels, row.get("name"))
+            for col, text in zip(table.get("columns") or [], row.get("text") or []):
+                if col.get("type") == "text":
+                    add(notes, text)
+        for note in table.get("footnotes") or []:
+            add(notes, note)
     for section in doc.get("sections") or []:  # budget completion slide
         add(labels, section.get("title"))
         for block in section.get("blocks") or []:
@@ -389,7 +443,7 @@ def add_english(doc: dict[str, Any]) -> int:
 
 def translate_month(tab: str, key: str, force: bool = False) -> dict[str, Any]:
     """(Re)create the English labels of a saved month. force starts again from nothing."""
-    if tab not in TABS or not re.fullmatch(r"\d{4}-\d{2}", str(key)):
+    if not valid_key(tab, key):
         raise ExtractionError("unknown sub-tab or month")
     path = DATA / tab / (key + ".json")
     if not path.is_file():
@@ -613,6 +667,12 @@ def recheck(path: Path) -> dict[str, Any] | None:
         doc["auto_notes"] = auto_notes
     elif doc.get("tab") == "budget":
         recheck_budget(doc)
+    elif doc.get("tab") == "yearplan":
+        warnings = []
+        for i, t in enumerate(doc.get("tables") or []):
+            name = t.get("title") or t.get("name_header") or f"Table {i + 1}"
+            warnings += [f"{name}: {w}" for w in check_yearplan_totals(t.get("columns") or [], t.get("rows") or [])]
+        doc["warnings"] = [w for w in (doc.get("warnings") or []) if COLUMN_WARNING_PREFIX not in w] + warnings
     else:
         return None
     _tidy_annotations(doc)
@@ -721,7 +781,63 @@ def recheck_budget(doc: dict[str, Any]) -> None:
     doc["warnings"] = warnings
 
 
-NORMALIZERS = {"performance": normalize_performance, "calls": normalize_performance, "returns": normalize_performance, "budget": normalize_budget}
+# ------------------------------------------------------------------ normalise: annual budget sheet
+YEARPLAN_COLORS = ("orange", "yellow", "green", "blue", "grey")
+
+
+def normalize_yearplan(raw: dict[str, Any]) -> dict[str, Any]:
+    """Several tables, each read like the fund performance table; filled cells keep their colour."""
+    tables_in = [t for t in (raw.get("tables") or []) if (t.get("columns") or []) and (t.get("rows") or [])]
+    if not tables_in:
+        raise ExtractionError("no table was found in the image")
+    tables, warnings = [], []
+    for i, t_in in enumerate(tables_in):
+        t = normalize_performance({**t_in, "rows": [{k: v for k, v in r.items() if k != "marks"} for r in t_in.get("rows") or []]})
+        name = t.get("title") or t.get("name_header") or f"Table {i + 1}"
+        n = len(t["columns"])
+        for row, r_in in zip(t["rows"], t_in.get("rows") or []):
+            marks = []
+            for m in r_in.get("marks") or []:
+                col, color = m.get("col"), m.get("color")
+                if isinstance(col, int) and -1 <= col < n and color in YEARPLAN_COLORS and {"col": col, "color": color} not in marks:
+                    marks.append({"col": col, "color": color})
+            if marks:
+                row["marks"] = marks
+        t["warnings"] = [w for w in t["warnings"] if not w.startswith(COLUMN_WARNING_PREFIX)]
+        t["warnings"] += check_yearplan_totals(t["columns"], t["rows"])
+        warnings += [f"{name}: {w}" for w in t.pop("warnings")]
+        t.pop("auto_notes", None)
+        tables.append(t)
+    return {"title": clean_text(raw.get("title")), "tables": tables, "warnings": warnings, "auto_notes": []}
+
+
+def check_yearplan_totals(columns: list[dict[str, Any]], rows: list[dict[str, Any]]) -> list[str]:
+    """Each amount column of a table should add up to its first total row, counting only the rows
+    above it (the summary rows printed under a total are scenarios, not parts of it); an Average
+    row is checked against the average of the rows above it."""
+    first = next((i for i, r in enumerate(rows) if r.get("total")), None)
+    if not first:
+        return []
+    total, body = rows[first], [r for r in rows[:first] if not r.get("total")]
+    average = bool(re.search(r"average|avg|平均", total.get("name") or "", re.I))
+    out = []
+    for j, col in enumerate(columns):
+        if col.get("type") != "number" or RATIO_COLUMN_RE.search((col.get("label") or "") + " " + (col.get("group") or "")):
+            continue
+        printed = total["cells"][j]
+        values = [r["cells"][j] for r in body if r["cells"][j] is not None]
+        if printed is None or not values:
+            continue
+        expected = sum(values) / len(values) if average else sum(values)
+        slack = len(body) * 10 ** -int(col.get("decimals") or 0)
+        if not _close(expected, printed, rel=0, absolute=slack):
+            what = "average to" if average else "add up to"
+            out.append(f"{COLUMN_WARNING_PREFIX}{col.get('label') or ''}”: the rows {what} {expected:,.0f} but the {total.get('name') or 'total'} row says {printed:,.0f}.")
+    return out
+
+
+NORMALIZERS = {"performance": normalize_performance, "calls": normalize_performance, "returns": normalize_performance, "budget": normalize_budget,
+               "yearplan": normalize_yearplan}
 
 
 # ------------------------------------------------------------------ storage
@@ -729,7 +845,7 @@ def rebuild_index() -> dict[str, Any]:
     tabs = {}
     for tab in TABS:
         folder = DATA / tab
-        months = sorted(p.stem for p in folder.glob("*.json") if re.fullmatch(r"\d{4}-\d{2}", p.stem)) if folder.is_dir() else []
+        months = sorted(p.stem for p in folder.glob("*.json") if valid_key(tab, p.stem)) if folder.is_dir() else []
         tabs[tab] = months
     index = {"tabs": tabs}
     DATA.mkdir(parents=True, exist_ok=True)
@@ -738,7 +854,9 @@ def rebuild_index() -> dict[str, Any]:
 
 
 def save(tab: str, year: int, month: int, body: dict[str, Any], *, model: str, image: bytes | None, ext: str) -> dict[str, Any]:
-    key = month_key(year, month)
+    key = period_key(tab, year, month)
+    if tab in YEAR_TABS:
+        month = 0
     folder = DATA / tab
     folder.mkdir(parents=True, exist_ok=True)
     kept = _annotations(folder / (key + ".json"))
@@ -779,9 +897,11 @@ def move_month(tab: str, key: str, year: int, month: int, replace: bool = False)
     The data, its notes and the uploaded image all move. If the target month already has data
     the move is refused unless replace is true, in which case that data is overwritten.
     """
-    if tab not in TABS or not re.fullmatch(r"\d{4}-\d{2}", str(key)):
+    if not valid_key(tab, key):
         raise ExtractionError("unknown sub-tab or month")
-    new_key = month_key(year, month)
+    new_key = period_key(tab, year, month)
+    if tab in YEAR_TABS:
+        month = 0
     if new_key == key:
         raise ExtractionError("the data is already filed under that month")
     folder = DATA / tab
@@ -815,7 +935,7 @@ def set_notes(tab: str, key: str, notes: list[Any], dismissed: list[Any]) -> dic
                The warnings themselves stay in the file, so the record of what the checks
                found is kept.
     """
-    if tab not in TABS or not re.fullmatch(r"\d{4}-\d{2}", str(key)):
+    if not valid_key(tab, key):
         raise ExtractionError("unknown sub-tab or month")
     path = DATA / tab / (key + ".json")
     if not path.is_file():
@@ -842,7 +962,7 @@ def extract(tab: str, year: int, month: int, image: bytes, ext: str) -> dict[str
         raise ExtractionError("the image file is empty")
     if len(image) > MAX_IMAGE_BYTES:
         raise ExtractionError("the image is larger than 5 MB; save it smaller and upload again")
-    month_key(year, month)
+    key = period_key(tab, year, month)
     raw, model = call_claude(image, MEDIA_TYPES[ext], tab)
     body = NORMALIZERS[tab](raw)
     body["en"] = {}
@@ -850,7 +970,7 @@ def extract(tab: str, year: int, month: int, image: bytes, ext: str) -> dict[str
         add_english(body)
     except ExtractionError as exc:  # the month is still saved, in its original language only
         body["en_error"] = str(exc)
-        log(f"{tab} {month_key(year, month)}: English labels not created ({exc})")
+        log(f"{tab} {key}: English labels not created ({exc})")
     return save(tab, year, month, body, model=model, image=image, ext=ext)
 
 
@@ -866,7 +986,10 @@ def process_incoming() -> int:
         if not m:
             log("ignored (name is not <tab>-<YYYY>-<MM>.<ext>):", path.name)
             continue
-        tab, year, month, ext = m.group(1).lower(), int(m.group(2)), int(m.group(3)), "." + m.group(4).lower()
+        tab, year, month, ext = m.group(1).lower(), int(m.group(2)), int(m.group(3) or 0), "." + m.group(4).lower()
+        if (tab in YEAR_TABS) != (m.group(3) is None):
+            log("ignored (a year-only name for a monthly kind, or the other way round):", path.name)
+            continue
         try:
             doc = extract(tab, year, month, path.read_bytes(), ext)
         except MissingKeyError as exc:
@@ -881,7 +1004,7 @@ def process_incoming() -> int:
             continue
         path.unlink()
         done += 1
-        log(f"{tab} {doc['year']}-{doc['month']:02d}: saved", f"({len(doc.get('warnings') or [])} warning(s))")
+        log(f"{tab} {period_key(tab, doc['year'], doc['month'] or 1)}: saved", f"({len(doc.get('warnings') or [])} warning(s))")
     return done
 
 
@@ -900,10 +1023,10 @@ def _process_moves() -> int:
         tab, key = m.group(1).lower(), m.group(2)
         try:
             request = json.loads(path.read_text(encoding="utf-8"))
-            to = re.fullmatch(r"(\d{4})-(\d{2})", str(request.get("to") or ""))
+            to = re.fullmatch(r"(\d{4})(?:-(\d{2}))?", str(request.get("to") or ""))
             if not to:
                 raise ExtractionError("the request has no target month")
-            move_month(tab, key, int(to.group(1)), int(to.group(2)), bool(request.get("replace")))
+            move_month(tab, key, int(to.group(1)), int(to.group(2) or 0), bool(request.get("replace")))
         except (ValueError, AttributeError, ExtractionError) as exc:
             FAILED.mkdir(parents=True, exist_ok=True)
             shutil.move(str(path), str(FAILED / path.name))
@@ -934,6 +1057,8 @@ def main() -> int:
     ap.add_argument("--year", type=int)
     ap.add_argument("--month", type=int)
     a = ap.parse_args()
+    if a.tab in YEAR_TABS and a.year and not a.month:
+        a.month = 1  # filed by year: the month is not used
 
     try:
         if a.apply:
@@ -943,8 +1068,8 @@ def main() -> int:
             return 0
         if a.translate:
             if a.tab and a.year and a.month:
-                doc = translate_month(a.tab, month_key(a.year, a.month), a.force)
-                log(f"{a.tab} {month_key(a.year, a.month)}: {len(doc.get('en') or {})} English label(s)")
+                doc = translate_month(a.tab, period_key(a.tab, a.year, a.month), a.force)
+                log(f"{a.tab} {period_key(a.tab, a.year, a.month)}: {len(doc.get('en') or {})} English label(s)")
             else:
                 log("months updated:", translate_missing())
             return 0
@@ -962,11 +1087,11 @@ def main() -> int:
             to = re.fullmatch(r"(\d{4})-(\d{1,2})", a.move_to)
             if not to:
                 ap.error("--move-to takes YYYY-MM")
-            doc = move_month(a.tab, month_key(a.year, a.month), int(to.group(1)), int(to.group(2)), a.replace)
-            log(f"{a.tab} {month_key(a.year, a.month)} -> {doc['year']}-{doc['month']:02d}: date changed")
+            doc = move_month(a.tab, period_key(a.tab, a.year, a.month), int(to.group(1)), int(to.group(2)), a.replace)
+            log(f"{a.tab} {period_key(a.tab, a.year, a.month)} -> {period_key(a.tab, doc['year'], doc['month'] or 1)}: date changed")
             return 0
         if a.note is not None and a.tab and a.year and a.month:
-            key = month_key(a.year, a.month)
+            key = period_key(a.tab, a.year, a.month)
             current = json.loads((DATA / a.tab / (key + ".json")).read_text(encoding="utf-8")) if (DATA / a.tab / (key + ".json")).is_file() else {}
             doc = set_notes(a.tab, key, a.note, (current.get("warnings") or []) if a.explains_warnings else (current.get("dismissed") or []))
             log(f"{a.tab} {key}: {len(doc['notes'])} note(s), {len(doc['dismissed'])} warning(s) explained")
@@ -982,7 +1107,7 @@ def main() -> int:
     except ExtractionError as exc:
         log("error:", exc)
         return 1
-    log(f"{doc['tab']} {doc['year']}-{doc['month']:02d} saved;", len(doc.get("warnings") or []), "warning(s)")
+    log(f"{doc['tab']} {period_key(doc['tab'], doc['year'], doc['month'] or 1)} saved;", len(doc.get("warnings") or []), "warning(s)")
     for w in doc.get("warnings") or []:
         log("  warning:", w)
     return 0

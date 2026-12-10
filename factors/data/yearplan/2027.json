@@ -1,0 +1,910 @@
+{
+  "tab": "yearplan",
+  "year": 2027,
+  "month": 0,
+  "extracted_at": "2026-12-10T03:14:22+00:00",
+  "model": "manual transcription",
+  "source_image": "2027.png",
+  "title": "",
+  "tables": [
+    {
+      "title": "",
+      "name_header": "",
+      "columns": [
+        {
+          "label": "2027预算",
+          "group": "",
+          "type": "number",
+          "decimals": 0,
+          "style": ""
+        },
+        {
+          "label": "2027预算 (不算贷款)",
+          "group": "",
+          "type": "number",
+          "decimals": 0,
+          "style": ""
+        },
+        {
+          "label": "2026 收息",
+          "group": "",
+          "type": "number",
+          "decimals": 0,
+          "style": ""
+        },
+        {
+          "label": "差额",
+          "group": "",
+          "type": "number",
+          "decimals": 0,
+          "style": ""
+        },
+        {
+          "label": "Notes",
+          "group": "",
+          "type": "text",
+          "decimals": 0,
+          "style": ""
+        },
+        {
+          "label": "2027+2026Q 新增call款",
+          "group": "新增",
+          "type": "number",
+          "decimals": 0,
+          "style": ""
+        },
+        {
+          "label": "2026还本",
+          "group": "新增",
+          "type": "number",
+          "decimals": 0,
+          "style": ""
+        },
+        {
+          "label": "Net新增call款 对应收益",
+          "group": "新增",
+          "type": "number",
+          "decimals": 2,
+          "style": ""
+        },
+        {
+          "label": "新增call款 对应贷款",
+          "group": "新增",
+          "type": "number",
+          "decimals": 2,
+          "style": ""
+        }
+      ],
+      "rows": [
+        {
+          "name": "Progress",
+          "total": false,
+          "text": [
+            "-",
+            "-",
+            "-",
+            "-",
+            "-",
+            "-",
+            "-",
+            "-",
+            "-"
+          ],
+          "cells": [
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null
+          ]
+        },
+        {
+          "name": "Dyal V",
+          "total": false,
+          "text": [
+            "1,713,111",
+            "1,956,861",
+            "1,480,679",
+            "476,181",
+            "-",
+            "7,000,000",
+            "-",
+            "229,750.00",
+            "243,750.00"
+          ],
+          "cells": [
+            1713111,
+            1956861,
+            1480679,
+            476181,
+            null,
+            7000000,
+            null,
+            229750.0,
+            243750.0
+          ]
+        },
+        {
+          "name": "ORTF II",
+          "total": false,
+          "text": [
+            "2,242,309",
+            "2,242,309",
+            "2,660,821",
+            "(418,512)",
+            "OTF 派息降低",
+            "-",
+            "-",
+            "-",
+            "-"
+          ],
+          "cells": [
+            2242309,
+            2242309,
+            2660821,
+            -418512,
+            null,
+            null,
+            null,
+            null,
+            null
+          ],
+          "marks": [
+            {
+              "col": 3,
+              "color": "orange"
+            }
+          ]
+        },
+        {
+          "name": "ORTH II seed",
+          "total": false,
+          "text": [
+            "-",
+            "-",
+            "-",
+            "-",
+            "-",
+            "-",
+            "-",
+            "-",
+            "-"
+          ],
+          "cells": [
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null
+          ]
+        },
+        {
+          "name": "Oak Street",
+          "total": false,
+          "text": [
+            "3,551,638",
+            "3,686,638",
+            "3,803,572",
+            "(116,934)",
+            "2026项目退出",
+            "11,000,000",
+            "-",
+            "870,000.00",
+            "660,000.00"
+          ],
+          "cells": [
+            3551638,
+            3686638,
+            3803572,
+            -116934,
+            null,
+            11000000,
+            null,
+            870000.0,
+            660000.0
+          ]
+        },
+        {
+          "name": "Global Atlantic",
+          "total": false,
+          "text": [
+            "2,774,949",
+            "2,774,949",
+            "1,823,172",
+            "951,777",
+            "-",
+            "-",
+            "7,500,000",
+            "(496,000.00)",
+            "-"
+          ],
+          "cells": [
+            2774949,
+            2774949,
+            1823172,
+            951777,
+            null,
+            null,
+            7500000,
+            -496000.0,
+            null
+          ]
+        },
+        {
+          "name": "PAG BRS",
+          "total": false,
+          "text": [
+            "2,332,200",
+            "2,542,200",
+            "3,098,658",
+            "(556,458)",
+            "2026项目退出,2027出现还本",
+            "3,500,000",
+            "7,500,000",
+            "(348,605.92)",
+            "210,000.00"
+          ],
+          "cells": [
+            2332200,
+            2542200,
+            3098658,
+            -556458,
+            null,
+            3500000,
+            7500000,
+            -348605.92,
+            210000.0
+          ]
+        },
+        {
+          "name": "Bayview MSR",
+          "total": false,
+          "text": [
+            "1,600,000",
+            "1,600,000",
+            "1,608,599",
+            "(8,599)",
+            "-",
+            "-",
+            "-",
+            "-",
+            "-"
+          ],
+          "cells": [
+            1600000,
+            1600000,
+            1608599,
+            -8599,
+            null,
+            null,
+            null,
+            null,
+            null
+          ]
+        },
+        {
+          "name": "CIFC CLO IG",
+          "total": false,
+          "text": [
+            "2,400,000",
+            "2,400,000",
+            "3,029,850",
+            "(629,850)",
+            "2026超额派息",
+            "-",
+            "-",
+            "-",
+            "-"
+          ],
+          "cells": [
+            2400000,
+            2400000,
+            3029850,
+            -629850,
+            null,
+            null,
+            null,
+            null,
+            null
+          ]
+        },
+        {
+          "name": "Basepoint ABL",
+          "total": false,
+          "text": [
+            "1,350,000",
+            "1,350,000",
+            "1,366,232",
+            "(16,232)",
+            "-",
+            "-",
+            "-",
+            "-",
+            "-"
+          ],
+          "cells": [
+            1350000,
+            1350000,
+            1366232,
+            -16232,
+            null,
+            null,
+            null,
+            null,
+            null
+          ]
+        },
+        {
+          "name": "NB ABL",
+          "total": false,
+          "text": [
+            "553,808",
+            "649,808",
+            "515,445",
+            "134,363",
+            "-",
+            "2,300,000",
+            "-",
+            "120,000.00",
+            "96,000.00"
+          ],
+          "cells": [
+            553808,
+            649808,
+            515445,
+            134363,
+            null,
+            2300000,
+            null,
+            120000.0,
+            96000.0
+          ]
+        },
+        {
+          "name": "Apollo ABL",
+          "total": false,
+          "text": [
+            "975,000",
+            "975,000",
+            "2,445,838",
+            "(1,470,838)",
+            "2026派息2025全年+项目退出",
+            "-",
+            "10,000,000",
+            "(520,000.00)",
+            "(525,000.00)"
+          ],
+          "cells": [
+            975000,
+            975000,
+            2445838,
+            -1470838,
+            null,
+            null,
+            10000000,
+            -520000.0,
+            -525000.0
+          ],
+          "marks": [
+            {
+              "col": 3,
+              "color": "orange"
+            },
+            {
+              "col": 6,
+              "color": "orange"
+            }
+          ]
+        },
+        {
+          "name": "BainCap Griffin",
+          "total": false,
+          "text": [
+            "1,035,000",
+            "1,305,000",
+            "2,597,237",
+            "(1,292,237)",
+            "2026超额项目退出",
+            "10,500,000",
+            "-",
+            "450,000.00",
+            "270,000.00"
+          ],
+          "cells": [
+            1035000,
+            1305000,
+            2597237,
+            -1292237,
+            null,
+            10500000,
+            null,
+            450000.0,
+            270000.0
+          ],
+          "marks": [
+            {
+              "col": 3,
+              "color": "orange"
+            }
+          ]
+        },
+        {
+          "name": "CIFC CLO Equity",
+          "total": false,
+          "text": [
+            "2,400,000",
+            "2,400,000",
+            "1,325,000",
+            "1,075,000",
+            "-",
+            "-",
+            "-",
+            "-",
+            "-"
+          ],
+          "cells": [
+            2400000,
+            2400000,
+            1325000,
+            1075000,
+            null,
+            null,
+            null,
+            null,
+            null
+          ]
+        },
+        {
+          "name": "Guggenheim",
+          "total": false,
+          "text": [
+            "1,965,000",
+            "2,940,000",
+            "1,149,439",
+            "1,790,561",
+            "新增call款对应派息",
+            "23,000,000",
+            "-",
+            "1,297,000.00",
+            "975,000.00"
+          ],
+          "cells": [
+            1965000,
+            2940000,
+            1149439,
+            1790561,
+            null,
+            23000000,
+            null,
+            1297000.0,
+            975000.0
+          ]
+        },
+        {
+          "name": "HSBC RCF",
+          "total": false,
+          "text": [
+            "506,250",
+            "596,160",
+            "434,010",
+            "162,150",
+            "-",
+            "2,779,920",
+            "473,040",
+            "180,785.72",
+            "89,910.00"
+          ],
+          "cells": [
+            506250,
+            596160,
+            434010,
+            162150,
+            null,
+            2779920,
+            473040,
+            180785.72,
+            89910.0
+          ]
+        },
+        {
+          "name": "Total",
+          "total": true,
+          "text": [
+            "25,399,264",
+            "27,418,924",
+            "27,338,553",
+            "80,372",
+            "-",
+            "60,079,920",
+            "25,473,040",
+            "2,302,930",
+            "2,019,660"
+          ],
+          "cells": [
+            25399264,
+            27418924,
+            27338553,
+            80372,
+            null,
+            60079920,
+            25473040,
+            2302930,
+            2019660
+          ]
+        },
+        {
+          "name": "考虑OTF退出",
+          "total": true,
+          "text": [
+            "23,894,187",
+            "-",
+            "-",
+            "-",
+            "-",
+            "-",
+            "-",
+            "-",
+            "-"
+          ],
+          "cells": [
+            23894187,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null
+          ],
+          "marks": [
+            {
+              "col": 0,
+              "color": "yellow"
+            }
+          ]
+        },
+        {
+          "name": "OTF + Guggenheim退出",
+          "total": true,
+          "text": [
+            "20,954,187",
+            "-",
+            "-",
+            "-",
+            "-",
+            "-",
+            "-",
+            "-",
+            "-"
+          ],
+          "cells": [
+            20954187,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null
+          ]
+        }
+      ],
+      "footnotes": []
+    },
+    {
+      "title": "",
+      "name_header": "",
+      "columns": [
+        {
+          "label": "Equity",
+          "group": "",
+          "type": "number",
+          "decimals": 0,
+          "style": ""
+        },
+        {
+          "label": "Asset",
+          "group": "",
+          "type": "number",
+          "decimals": 0,
+          "style": ""
+        }
+      ],
+      "rows": [
+        {
+          "name": "Opening",
+          "total": false,
+          "text": [
+            "345,424,475",
+            "345,424,475"
+          ],
+          "cells": [
+            345424475,
+            345424475
+          ]
+        },
+        {
+          "name": "Q1",
+          "total": false,
+          "text": [
+            "342,451,435",
+            "352,701,435"
+          ],
+          "cells": [
+            342451435,
+            352701435
+          ]
+        },
+        {
+          "name": "Q2",
+          "total": false,
+          "text": [
+            "315,058,270",
+            "333,558,270"
+          ],
+          "cells": [
+            315058270,
+            333558270
+          ]
+        },
+        {
+          "name": "Q3",
+          "total": false,
+          "text": [
+            "307,558,270",
+            "330,258,270"
+          ],
+          "cells": [
+            307558270,
+            330258270
+          ]
+        },
+        {
+          "name": "Q4",
+          "total": false,
+          "text": [
+            "321,058,270",
+            "361,766,830"
+          ],
+          "cells": [
+            321058270,
+            361766830
+          ]
+        },
+        {
+          "name": "Average",
+          "total": true,
+          "text": [
+            "326,310,144",
+            "344,741,856"
+          ],
+          "cells": [
+            326310144,
+            344741856
+          ]
+        }
+      ],
+      "footnotes": []
+    },
+    {
+      "title": "",
+      "name_header": "项目退出",
+      "columns": [
+        {
+          "label": "派息减少",
+          "group": "",
+          "type": "number",
+          "decimals": 0,
+          "style": ""
+        },
+        {
+          "label": "还本",
+          "group": "",
+          "type": "number",
+          "decimals": 0,
+          "style": ""
+        },
+        {
+          "label": "Notes",
+          "group": "",
+          "type": "text",
+          "decimals": 0,
+          "style": ""
+        }
+      ],
+      "rows": [
+        {
+          "name": "Progress",
+          "total": false,
+          "text": [
+            "-",
+            "26,000,000",
+            "-"
+          ],
+          "cells": [
+            null,
+            26000000,
+            null
+          ]
+        },
+        {
+          "name": "OTF",
+          "total": false,
+          "text": [
+            "1,505,077",
+            "21,000,000",
+            "2027Q2退出"
+          ],
+          "cells": [
+            1505077,
+            21000000,
+            null
+          ]
+        },
+        {
+          "name": "Guggenheim",
+          "total": false,
+          "text": [
+            "2,940,000",
+            "29,000,000",
+            "2026Q4退出"
+          ],
+          "cells": [
+            2940000,
+            29000000,
+            null
+          ]
+        },
+        {
+          "name": "Total",
+          "total": true,
+          "text": [
+            "4,445,077",
+            "76,000,000",
+            "-"
+          ],
+          "cells": [
+            4445077,
+            76000000,
+            null
+          ]
+        }
+      ],
+      "footnotes": []
+    },
+    {
+      "title": "预算",
+      "name_header": "",
+      "columns": [
+        {
+          "label": "",
+          "group": "",
+          "type": "number",
+          "decimals": 0,
+          "style": ""
+        },
+        {
+          "label": "",
+          "group": "",
+          "type": "text",
+          "decimals": 0,
+          "style": ""
+        }
+      ],
+      "rows": [
+        {
+          "name": "2027年全年预算",
+          "total": false,
+          "text": [
+            "27,338,553",
+            "-"
+          ],
+          "cells": [
+            27338553,
+            null
+          ]
+        },
+        {
+          "name": "贷款",
+          "total": false,
+          "text": [
+            "(2,019,660)",
+            "*Apollo 1250万贷款用于还贷款"
+          ],
+          "cells": [
+            -2019660,
+            null
+          ]
+        },
+        {
+          "name": "Net",
+          "total": true,
+          "text": [
+            "25,318,893",
+            "-"
+          ],
+          "cells": [
+            25318893,
+            null
+          ]
+        },
+        {
+          "name": "OTF退出",
+          "total": true,
+          "text": [
+            "23,813,816",
+            "-"
+          ],
+          "cells": [
+            23813816,
+            null
+          ]
+        },
+        {
+          "name": "OTF+Guggenheim 退出",
+          "total": true,
+          "text": [
+            "20,873,816",
+            "-"
+          ],
+          "cells": [
+            20873816,
+            null
+          ]
+        }
+      ],
+      "footnotes": []
+    }
+  ],
+  "warnings": [
+    "Table 1: Column “Net新增call款 对应收益”: the rows add up to 1,782,930 but the Total row says 2,302,930."
+  ],
+  "auto_notes": [],
+  "notes": [
+    "“Net新增call款 对应收益“ 的总和差值：Apollo退出款项用于还Loan"
+  ],
+  "dismissed": [
+    "Table 1: Column “Net新增call款 对应收益”: the rows add up to 1,782,930 but the Total row says 2,302,930."
+  ],
+  "en": {
+    "2027预算": "2027 budget",
+    "2027预算 (不算贷款)": "2027 budget (excl. loans)",
+    "2026 收息": "2026 income received",
+    "差额": "Difference",
+    "新增": "New",
+    "2027+2026Q 新增call款": "New calls (2027 + 2026 Q)",
+    "2026还本": "2026 principal returned",
+    "Net新增call款 对应收益": "Net income on new calls",
+    "新增call款 对应贷款": "Loans against new calls",
+    "考虑OTF退出": "With OTF exit",
+    "OTF + Guggenheim退出": "With OTF + Guggenheim exits",
+    "项目退出": "Project exits",
+    "派息减少": "Lower distributions",
+    "还本": "Principal returned",
+    "预算": "Budget",
+    "2027年全年预算": "2027 full-year budget",
+    "贷款": "Loans",
+    "OTF退出": "With OTF exit",
+    "OTF+Guggenheim 退出": "With OTF + Guggenheim exits",
+    "OTF 派息降低": "Lower OTF distributions",
+    "2026项目退出": "Project exits in 2026",
+    "2026项目退出,2027出现还本": "Project exits in 2026; principal returned in 2027",
+    "2026超额派息": "Excess distributions in 2026",
+    "2026派息2025全年+项目退出": "2026 distributions covered all of 2025, plus project exits",
+    "2026超额项目退出": "Excess project exits in 2026",
+    "新增call款对应派息": "Distributions on new calls",
+    "2027Q2退出": "Exit in 2Q 2027",
+    "2026Q4退出": "Exit in 4Q 2026",
+    "*Apollo 1250万贷款用于还贷款": "*The Apollo loan of 12.5 million is used to repay loans"
+  }
+}
