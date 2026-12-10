@@ -722,7 +722,9 @@ function renderPerformance(body, doc, opts) {
 
   const tbody = h('tbody');
   rows.forEach((row, i) => {
-    const tr = h('tr', row.total ? 'total' : '');
+    // a total that follows another (年度预算's "With OTF exit" lines under Total) is shaded deeper
+    const scen = !!row.total && i > 0 && !!rows[i - 1].total;
+    const tr = h('tr', row.total ? (scen ? 'total scen' : 'total') : '');
     const name = h('th', null, L(row.name)); name.scope = 'row';
     if (ed) makeEditable(name, 'name', {r: i});
     tr.appendChild(name);
@@ -734,7 +736,10 @@ function renderPerformance(body, doc, opts) {
       const isText = opts.text && c.type === 'text';
       const blank = text === undefined || text === '' || (isText && text === '-');  // an empty note is left empty
       // while editing a cell shows the text as saved (an empty note stays empty)
-      const shown = ed ? (blank && isText ? '' : (text === undefined || text === null ? '' : String(text))) : (blank ? (isText ? '' : '-') : (isText ? L(text) : text));
+      // ... and those scenario lines carry one figure, so their other cells are left empty rather than "-"
+      const shown = ed ? (blank && isText ? '' : (text === undefined || text === null ? '' : String(text)))
+        : (scen && (blank || String(text).trim() === '-')) ? ''
+        : (blank ? (isText ? '' : '-') : (isText ? L(text) : text));
       const td = h('td', null, shown);
       if (ed) makeEditable(td, 'cell', {r: i, c: j});
       const cls = [];

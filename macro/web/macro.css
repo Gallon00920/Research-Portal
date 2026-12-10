@@ -90,6 +90,7 @@
 #view-macro .mk-table th,#view-macro .mk-table td{padding:8px 12px; border-bottom:1px solid var(--line-soft); text-align:left; vertical-align:top; line-height:1.5; min-width:84px}
 /* a wide table scrolls sideways rather than wrapping its cells character by character */
 #view-macro .mk-table td{min-width:110px}
+#view-macro .mk-table td.num,#view-macro .mk-table thead th.num{text-align:center; font-variant-numeric:tabular-nums}
 #view-macro .mk-table thead th{background:var(--navy-800); color:#fff; font-weight:700; font-size:12.5px; white-space:nowrap}
 #view-macro .mk-table tbody th{font-weight:700; color:var(--ink); white-space:nowrap}
 #view-macro .mk-table .tone-positive{background:var(--mk-pos); color:var(--mk-pos-ink)}

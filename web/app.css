@@ -240,6 +240,7 @@ figure.fig .unsupported{border:1px dashed var(--line); border-radius:3px; paddin
 table.data{border-collapse:collapse; width:100%; font-size:12.8px; line-height:1.5}
 table.data th{background:var(--navy-800); color:#fff; text-align:left; font-weight:600; padding:8px 11px; white-space:nowrap}
 table.data td{padding:7px 11px; border-top:1px solid var(--line-soft); vertical-align:top}
+table.data td.num,table.data th.num{text-align:center; font-variant-numeric:tabular-nums}
 table.data tr:nth-child(even) td{background:var(--chip)}
 /* cells a source table sets apart: tinted (heat map, a band of rows), highlighted, bold */
 table.data tr td.mk-shade{background:#c6daf1}  /* as specific as the zebra rule above, and after it */

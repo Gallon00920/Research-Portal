@@ -577,19 +577,33 @@ function renderHBars(b) {
   }
   return box;
 }
+/* figures in a table cell ($1.1bn · −0.5pp · 3.2x · 117亿美元 · n/a) are centred in their column;
+   the same test as the reader's report tables (panel/web/app.js isNumCell) */
+function isNumCell(s) {
+  s = String(s == null ? '' : s).trim();
+  if (/^(?:[-–—]|n\/?a|nm|n\.m\.)$/i.test(s)) return true;
+  if (s.length > 30 || !/\d/.test(s)) return false;
+  return !s.replace(/\d/g, ' ')
+    .replace(/[\s$€£¥%+\-−–—~≈<>≤≥()[\],.:/'‘’*→↑↓×#@†‡]+/g, ' ')
+    .replace(/\b(?:us|usd|eur|gbp|rmb|cny|hkd?|bn|tn|mm|mn|m|k|b|x|bps?|pp|pts?|yrs?|years?|mos?|months?|qoq|yoy|ytd|ltm|sofr?|s|e|f|q|h|fy|cy|nav|jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)\b/gi, ' ')
+    .replace(/[亿万千百美元倍年月日个约分点]/g, ' ').trim();
+}
 function renderTable(b) {
   const box = h('div', 'mk-block mk-tablewrap wide');
+  const yes = [], all = [];
+  (b.rows || []).forEach((row) => row.forEach((c, i) => { const x = (c.text || '').trim(); if (!x) return; all[i] = (all[i] || 0) + 1; if (isNumCell(x)) yes[i] = (yes[i] || 0) + 1; }));
+  const numCol = all.map((n, i) => i > 0 && (yes[i] || 0) * 2 >= n);
   blockHead(box, b);
   const tb = h('table', 'mk-table');
   if ((b.columns || []).some((c) => c)) {
     const thead = h('thead'), tr = h('tr');
-    b.columns.forEach((c) => tr.appendChild(h('th', null, L(c))));
+    b.columns.forEach((c, i) => tr.appendChild(h('th', numCol[i] ? 'num' : null, L(c))));
     thead.appendChild(tr); tb.appendChild(thead);
   }
   const tbody = h('tbody');
   (b.rows || []).forEach((row) => {
     const tr = h('tr');
-    row.forEach((c, i) => { const td = h(i === 0 ? 'th' : 'td', 'tone-' + (c.tone || 'none'), L(c.text)); if (i === 0) td.scope = 'row'; tr.appendChild(td); });
+    row.forEach((c, i) => { const td = h(i === 0 ? 'th' : 'td', 'tone-' + (c.tone || 'none') + (i > 0 && isNumCell(c.text) ? ' num' : ''), L(c.text)); if (i === 0) td.scope = 'row'; tr.appendChild(td); });
     tbody.appendChild(tr);
   });
   tb.appendChild(tbody);

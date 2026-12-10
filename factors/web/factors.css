@@ -107,7 +107,7 @@
 #view-factors .ff-data table{border-collapse:collapse; width:100%; margin-top:8px; font-size:12px}
 #view-factors .ff-data th{text-align:left; font-weight:700; color:var(--muted); font-size:10.5px; letter-spacing:.3px; text-transform:uppercase; padding:5px 8px; border-bottom:1px solid var(--line)}
 #view-factors .ff-data td{padding:5px 8px; border-bottom:1px solid var(--line-soft); color:var(--ink-2); vertical-align:top}
-#view-factors .ff-data td.num,#view-factors .ff-data th.num{text-align:right; font-variant-numeric:tabular-nums}
+#view-factors .ff-data td.num,#view-factors .ff-data th.num{text-align:center; font-variant-numeric:tabular-nums}
 
 /* tooltip (one for the whole view) */
 #view-factors .ff-tip{position:fixed; z-index:45; pointer-events:none; background:var(--navy-900); color:#fff; border-radius:4px; padding:7px 10px; font-size:12px; line-height:1.5; box-shadow:0 4px 14px rgba(10,30,60,.25); max-width:240px}
@@ -128,7 +128,7 @@
 #view-factors .ff-table thead th.wrap{white-space:normal; min-width:74px}
 #view-factors .ff-table thead th:first-child{left:0; z-index:3; text-align:left; border-left:0}
 #view-factors .ff-table tbody th{position:sticky; left:0; z-index:1; background:var(--card); text-align:left; font-weight:600; color:var(--navy-700); border-right:1px solid var(--line-soft)}
-#view-factors .ff-table td{text-align:right; font-variant-numeric:tabular-nums; color:var(--ink)}
+#view-factors .ff-table td{text-align:center; font-variant-numeric:tabular-nums; color:var(--ink)}
 #view-factors .ff-table tbody td,#view-factors .ff-table tbody th{border-top:1px solid var(--line-soft)}
 #view-factors .ff-table tbody tr:nth-child(even) td,#view-factors .ff-table tbody tr:nth-child(even) th{background:#F7F9FC}
 #view-factors .ff-table tbody tr:hover td,#view-factors .ff-table tbody tr:hover th{background:var(--chip)}
@@ -250,3 +250,5 @@
 #view-factors .ff-plain .ff-table td.irr{font-weight:400; color:var(--ink)}
 #view-factors .ff-plain .ff-table tr.total td,#view-factors .ff-plain .ff-table tr.total th{background:#EEF3F9 !important; color:var(--navy-700); border-top:1px solid #E1E4E8}
 #view-factors .ff-plain .ff-table tbody tr:last-child td,#view-factors .ff-plain .ff-table tbody tr:last-child th{border-bottom:2px solid var(--navy-800)}
+/* 年度预算, main sheet only: the scenario lines under Total ("With OTF exit", "With OTF + Guggenheim exits") a shade deeper */
+#view-factors .ff-yp.main .ff-table tr.total.scen td,#view-factors .ff-yp.main .ff-table tr.total.scen th{background:#A3C2E8 !important}

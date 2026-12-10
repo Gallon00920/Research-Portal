@@ -108,6 +108,27 @@ function inSection(r){ return !sections() || sectionOfReport(r) === state.sectio
 function fundReports(sectorId){ return state.reports.filter(r => r.sector === sectorId && r.nature === 'full'); }
 function escapeHtml(s){ return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 function byUploaded(a, b){ return (b.uploaded_at || '').localeCompare(a.uploaded_at || ''); }
+/* a table cell that holds figures ($1,009.1 · −4.1pp · 3.2x · 117亿美元 · Jul-23 · n/a), drawn centred in
+   its column; a cell with words in it (S+550 @ 95.0, 已收购资产 81 亿美元) stays on the left */
+const NUM_SYM = /[\s$€£¥%+\-−–—~≈<>≤≥()[\],.:/'‘’*→↑↓×#@†‡]+/g;
+const NUM_TOK = /\b(?:us|usd|eur|gbp|rmb|cny|hkd?|bn|tn|mm|mn|m|k|b|x|bps?|pp|pts?|yrs?|years?|mos?|months?|qoq|yoy|ytd|ltm|sofr?|s|e|f|q|h|fy|cy|nav|jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)\b/gi;
+const NUM_CJK = /[亿万千百美元倍年月日个约分点]/g;
+function isNumCell(s){
+  s = String(s == null ? '' : s).trim();
+  if (/^(?:[-–—]|n\/?a|nm|n\.m\.)$/i.test(s)) return true;
+  if (s.length > 30 || !/\d/.test(s)) return false;
+  return !s.replace(/\d/g, ' ').replace(NUM_SYM, ' ').replace(NUM_TOK, ' ').replace(NUM_CJK, ' ').trim();
+}
+/* the columns whose body cells are mostly figures: their heading is centred over them as well */
+function numColumns(rows, first){
+  const yes = [], all = [];
+  rows.slice(first).forEach(r => r.forEach((c, j) => {
+    if (!String(c == null ? '' : c).trim()) return;
+    all[j] = (all[j] || 0) + 1;
+    if (isNumCell(c)) yes[j] = (yes[j] || 0) + 1;
+  }));
+  return all.map((n, j) => (yes[j] || 0) * 2 >= n);
+}
 function nReports(n){ return n === 1 && state.lang === 'en' ? '1 report' : t('reports_in_lang', {n}); }
 
 /* full reports in the current report language (state.docLang follows the UI language unless switched
@@ -681,13 +702,14 @@ function renderTable(b){
   const wrap = el('div', 'tbl-wrap');
   const tb = el('table', 'data');
   const rows = b.rows || [];
+  const first = b.header === false ? 0 : 1;
+  const numCol = numColumns(rows, first);
   if (rows.length && b.header !== false){
     const thead = el('thead'); const trh = el('tr');
-    rows[0].forEach(c => trh.appendChild(el('th', null, c)));
+    rows[0].forEach((c, j) => trh.appendChild(el('th', numCol[j] ? 'num' : null, c)));
     thead.appendChild(trh); tb.appendChild(thead);
   }
   const tbody = el('tbody');
-  const first = b.header === false ? 0 : 1;
   // cells the source sets apart (a heat map's tinted cells, a highlighted scenario): [row, col, mark]
   const marks = {};
   (b.marks || []).forEach(m => { marks[m[0] + ':' + m[1]] = m[2]; });
@@ -695,6 +717,7 @@ function renderTable(b){
     const tr = el('tr');
     r.forEach((c, j) => {
       const td = el('td'); td.innerHTML = escapeHtml(c).replace(/\n/g, '<br>');
+      if (isNumCell(c)) td.classList.add('num');
       const mk = marks[(i + first) + ':' + j];
       if (mk) td.classList.add('mk-' + mk);
       tr.appendChild(td);
@@ -1910,12 +1933,14 @@ function reTable(b){
   const wrap = el('div', 'tbl-wrap'), table = el('table', 'data');
   const marks = {}; (b.marks || []).forEach(m => { marks[m[0] + ':' + m[1]] = m[2]; });
   const w = width();
+  const numCol = numColumns(b.rows, b.header === false ? 0 : 1);
   b.rows.forEach((row, r) => {
     while (row.length < w) row.push('');
     const tr = el('tr');
     row.forEach((c, j) => {
       const cell = el(r === 0 && b.header !== false ? 'th' : 'td');
       cell.textContent = c;
+      if (r === 0 && b.header !== false ? numCol[j] : isNumCell(c)) cell.classList.add('num');
       if (marks[r + ':' + j]) cell.classList.add('mk-' + marks[r + ':' + j]);
       reEditable(cell, n => { b.rows[r][j] = n.innerText.replace(/\n+$/, ''); }, '');
       cell.addEventListener('focus', () => { RE.cell = {b, r, c: j}; });
