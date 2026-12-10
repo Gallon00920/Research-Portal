@@ -3,7 +3,7 @@
      - static mode (GitHub Pages, window.AID_CONFIG.static): reads data/ files, optionally
        decrypting them with the shared password, and writes through the GitHub API by
        committing files to incoming/ and ops/ that the build workflow applies.
-   Interface: load(), report(id), imageUrl(id, name), upload(fields, file), updateReport(id, p),
+   Interface: load(), report(id), imageUrl(id, name), upload(fields, file), updateReport(id, p), updateContent(id, p), addImage(id, file),
    deleteReport(id), saveSectors(list), login(pw), logout(), needsLogin(), canDownload(), mode.
 */
 window.DataLayer = (function(){
@@ -195,6 +195,9 @@ window.DataLayer = (function(){
     },
     async updateReport(id, payload){ await putJson(`${REPO_DIR}ops/${Date.now()}-${uid().slice(0, 6)}.json`, Object.assign({op: 'update_meta', id}, payload), `edit: ${id}`); return {pending: true, id}; },
     async deleteReport(id){ await putJson(`${REPO_DIR}ops/${Date.now()}-${uid().slice(0, 6)}.json`, {op: 'delete', id}, `delete: ${id}`); return {pending: true}; },
+    /* a report edited on the page: the blocks, the title and the pictures inserted ({name: base64}) */
+    async updateContent(id, payload){ await putJson(`${REPO_DIR}ops/${Date.now()}-${uid().slice(0, 6)}.json`, Object.assign({op: 'update_content', id}, payload), `edit content: ${id}`); return {pending: true, id}; },
+    addImage: null,  // the static site sends inserted pictures with the content (updateContent)
     async saveSectors(list){
       const bytes = te.encode(JSON.stringify(list, null, 2));
       await putFile(REPO_DIR + 'data/sectors.json', bytes, 'sectors: update');
@@ -238,6 +241,9 @@ window.DataLayer = (function(){
     },
     updateReport(id, payload){ return api('/api/reports/' + encodeURIComponent(id), {method: 'PUT', headers: J, body: JSON.stringify(payload)}); },
     deleteReport(id){ return api('/api/reports/' + encodeURIComponent(id), {method: 'DELETE'}); },
+    /* a report edited on the page: {blocks, title}; a picture inserted is stored first (addImage) */
+    updateContent(id, payload){ return api('/api/reports/' + encodeURIComponent(id) + '/content', {method: 'PUT', headers: J, body: JSON.stringify(payload)}); },
+    addImage(id, file){ const fd = new FormData(); fd.append('file', file); return api('/api/reports/' + encodeURIComponent(id) + '/images', {method: 'POST', body: fd}); },
     /* the report in the other language: its translation (Claude makes it now if there is none) */
     translate(id){ return api('/api/reports/' + encodeURIComponent(id) + '/translate', {method: 'POST'}); },
     async saveSectors(list){

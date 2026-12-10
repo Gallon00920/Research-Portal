@@ -478,6 +478,143 @@ def _mock_page(n: int, title: str) -> dict[str, Any]:
     }
 
 
+# ------------------------------------------------------------------ a brief edited on the page
+INCOMING_EDIT_RE = re.compile(r"^(weekly|rates)-(\d{4}-\d{2}(?:-\d{2})?)\.edit\.json$", re.I)
+MAX_PAGES, MAX_ITEMS = 80, 200
+
+
+def _clean_stored_block(b: Any) -> dict[str, Any] | None:
+    """A block of a saved brief as the page sends it back after an edit, in the shape normalize_page
+    writes; None when nothing is left. Values follow the edited text."""
+    if not isinstance(b, dict):
+        return None
+    kind = str(b.get("type") or "")
+    title = clean_text(b.get("title"))
+    notes = [clean_text(x) for x in (b.get("notes") or [])[:MAX_ITEMS] if clean_text(x)]
+    if kind == "chart":
+        ck = b.get("kind") if b.get("kind") in KINDS else "line"
+        out: dict[str, Any] = {"type": "chart", "kind": ck, "title": title, "unit": clean_text(b.get("unit")), "notes": notes}
+        if ck == "hbar":
+            bars = []
+            for bar in (b.get("bars") or [])[:MAX_ITEMS]:
+                if not isinstance(bar, dict):
+                    continue
+                text = clean_text(bar.get("text"))
+                value = _num(text)
+                if value is None:
+                    value = bar.get("value") if isinstance(bar.get("value"), (int, float)) else None
+                if value is None:
+                    continue
+                parts = []
+                for part in (bar.get("parts") or [])[:12]:
+                    pt = clean_text(part.get("text")) if isinstance(part, dict) else ""
+                    parsed = parse_number(pt)
+                    share = None
+                    if parsed["kind"] == "percent" and parsed["value"] is not None:
+                        share = max(0.0, min(1.0, parsed["value"] / 100))
+                    elif parsed["kind"] == "number" and parsed["value"] is not None and value:
+                        share = max(0.0, min(1.0, parsed["value"] / value))
+                    if pt or clean_text(part.get("name")):
+                        parts.append({"name": clean_text(part.get("name")), "text": pt, "share": share})
+                bars.append({"group": clean_text(bar.get("group")), "label": clean_text(bar.get("label")), "value": value,
+                             "text": text or (f"{value:g}"), "parts": parts})
+            if not bars:
+                return None
+            out["bars"] = bars
+        else:
+            cats = [clean_text(c) for c in (b.get("categories") or [])[:MAX_ITEMS]]
+            series = []
+            for sr in (b.get("series") or [])[:12]:
+                if not isinstance(sr, dict):
+                    continue
+                pts = list(sr.get("points") or [])[:len(cats)]
+                pts += [{"text": ""}] * (len(cats) - len(pts))
+                points = [{"text": clean_text(pt.get("text") if isinstance(pt, dict) else pt), "value": None} for pt in pts]
+                for pt in points:
+                    pt["value"] = _num(pt["text"])
+                if any(pt["value"] is not None for pt in points):
+                    series.append({"name": clean_text(sr.get("name")), "points": points})
+            if not cats or not series:
+                return None
+            out["categories"], out["series"] = cats, series
+        return out
+    if kind == "table":
+        cols = [clean_text(c) for c in (b.get("columns") or [])[:40]]
+        rows = []
+        for r in (b.get("rows") or [])[:MAX_ITEMS]:
+            cells = [{"text": clean_text(c.get("text") if isinstance(c, dict) else c),
+                      "tone": c.get("tone") if isinstance(c, dict) and c.get("tone") in TONES else "none"} for c in (r if isinstance(r, list) else [])[:40]]
+            if any(c["text"] for c in cells):
+                rows.append(cells)
+        if not rows:
+            return None
+        width = max([len(cols)] + [len(r) for r in rows])
+        if cols:
+            cols = (cols + [""] * width)[:width]
+        rows = [(r + [{"text": "", "tone": "none"}] * width)[:width] for r in rows]
+        return {"type": "table", "title": title, "columns": cols, "rows": rows, "notes": notes}
+    if kind in ("bullets", "footnotes"):
+        items = [clean_text(x) for x in (b.get("items") or [])[:MAX_ITEMS] if clean_text(x)]
+        if not items:
+            return None
+        return {"type": "bullets", "title": title, "items": items} if kind == "bullets" else {"type": "footnotes", "items": items}
+    if kind in ("callout", "text"):
+        text = clean_text(b.get("text"))
+        return {"type": kind, "title": title, "text": text} if text else None
+    return None
+
+
+def set_doc(topic: str, key: str, doc_in: dict[str, Any], translate: bool = True) -> dict[str, Any]:
+    """Save a brief as edited on the page: its title, its slides (in the order sent; each keeps its
+    slide picture), their titles, subtitles and blocks, and the warnings that are left. Blocks sent
+    back unchanged stay exactly as they were."""
+    if topic not in TOPICS:
+        raise ExtractionError(f"topic must be one of {', '.join(TOPICS)}")
+    path = data_dir(topic) / (str(key) + ".json")
+    if not (re.fullmatch(r"\d{4}-\d{2}", str(key)) or DATE_RE.fullmatch(str(key))) or not path.is_file():
+        raise ExtractionError(f"there is no brief for {key}")
+    doc = json.loads(path.read_text(encoding="utf-8"))
+    pages_in = doc_in.get("pages")
+    if not isinstance(pages_in, list) or not pages_in:
+        raise ExtractionError("a brief needs at least one slide")
+    if len(pages_in) > MAX_PAGES:
+        raise ExtractionError(f"a brief holds at most {MAX_PAGES} slides")
+    known = {json.dumps(b, sort_keys=True, ensure_ascii=False) for p in doc.get("pages") or [] for b in p.get("blocks") or []}
+    folder = data_dir(topic) / str(key)
+    pictures = {f.name for f in folder.iterdir()} if folder.is_dir() else set()
+    pages = []
+    for i, p in enumerate(pages_in, 1):
+        if not isinstance(p, dict):
+            raise ExtractionError(f"slide {i} is not readable")
+        blocks = []
+        for b in (p.get("blocks") or [])[:MAX_ITEMS]:
+            try:
+                k = json.dumps(b, sort_keys=True, ensure_ascii=False)
+            except (TypeError, ValueError):
+                k = ""
+            nb = json.loads(k) if k in known else _clean_stored_block(b)
+            if nb:
+                blocks.append(nb)
+        page = {"n": i, "title": clean_text(p.get("title")), "subtitle": clean_text(p.get("subtitle")), "blocks": blocks,
+                "warnings": [clean_text(w) for w in (p.get("warnings") or []) if clean_text(w)]}
+        if p.get("source_image") in pictures:
+            page["source_image"] = p["source_image"]
+        pages.append(page)
+    doc["title"] = clean_text(doc_in.get("title")) if "title" in doc_in else doc.get("title", "")
+    doc["pages"] = pages
+    if "warnings" in doc_in:
+        doc["warnings"] = [clean_text(w) for w in (doc_in.get("warnings") or []) if clean_text(w)]
+    doc["edited_at"] = now_iso()
+    if translate:
+        try:
+            add_english(doc)
+        except (MissingKeyError, ExtractionError) as exc:  # the English of the new words can be made later
+            doc["en_error"] = str(exc)
+    _write_doc(path, doc)
+    rebuild_index()
+    return doc
+
+
 # ------------------------------------------------------------------ incoming (GitHub Pages)
 def process_incoming() -> int:
     """macro/incoming/<topic>-<YYYY-MM>.meta.json + <topic>-<YYYY-MM>-<nn>.<ext> -> one brief per topic
@@ -488,6 +625,17 @@ def process_incoming() -> int:
     metas: dict[str, Path] = {}
     for path in sorted(INCOMING.iterdir()):
         if not path.is_file() or path.name.startswith("."):
+            continue
+        m = INCOMING_EDIT_RE.match(path.name)
+        if m:  # a brief edited on the page
+            try:
+                set_doc(m.group(1).lower(), m.group(2), json.loads(path.read_text(encoding="utf-8")), translate=False)
+                path.unlink()
+                log(f"{m.group(1)}-{m.group(2)}: edit applied")
+            except (OSError, ValueError, ExtractionError) as exc:
+                FAILED.mkdir(parents=True, exist_ok=True)
+                shutil.move(str(path), str(FAILED / path.name))
+                print(f"::warning::Macro / Market: the edit {path.name} could not be applied ({exc}); moved to macro/failed.")
             continue
         m = INCOMING_IMG_RE.match(path.name)
         if m:

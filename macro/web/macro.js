@@ -45,6 +45,14 @@ const STR = {
     topics_no_match: 'No special topic in that month',
     analysis_empty_title: 'No macro analysis yet', analysis_empty_text: 'Upload a macro analysis report (Word, PDF, PowerPoint or pictures), with its date.',
     analysis_no_match: 'No macro analysis in that month', slides: 'slides', back: 'Return',
+    ed_edit: 'Edit content', ed_exit: 'Exit editing', ed_mode: 'Editing the brief', ed_changed: 'unsaved changes', ed_unchanged: 'no changes', ed_undo: 'Undo', ed_save: 'Save',
+    ed_add_slide: 'Add a slide', ed_slide_after: 'Slide', ed_delete_slide: 'Delete the slide', ed_last_slide: 'A brief keeps at least one slide', ed_up: 'Move up', ed_down: 'Move down', ed_delete: 'Delete',
+    ed_add_block: 'Add a block', ed_insert: 'Insert', ed_discard: 'Discard the changes to this brief?', ed_saved: 'Brief saved',
+    ed_pending: 'Saved to GitHub. The site applies the edit and rebuilds in a few minutes; refresh after that.',
+    ed_k_text: 'Text', ed_k_callout: 'Call-out', ed_k_bullets: 'Bullet points', ed_k_table: 'Table', ed_k_line: 'Line chart', ed_k_bar: 'Bar chart', ed_k_hbar: 'Horizontal bars', ed_k_footnotes: 'Footnotes',
+    ed_ph_title: 'Brief title', ed_ph_slide: 'Slide title', ed_ph_subtitle: 'Subtitle (optional)', ed_ph_block_title: 'Title (optional)', ed_ph_text: 'Type here', ed_ph_item: 'Item', ed_ph_notes: 'Notes, one per line (optional)',
+    ed_row: 'Row', ed_col: 'Column', ed_header_row: 'Header row', ed_tone: 'Colour of the selected cell', ed_tone_none: 'No colour', ed_tone_positive: 'Green', ed_tone_negative: 'Red', ed_tone_warning: 'Amber', ed_tone_neutral: 'Grey',
+    ed_cat: 'Category', ed_series: 'Series', ed_unit: 'Unit', ed_bar: 'Bar', ed_group: 'Group', ed_label: 'Label', ed_value: 'Value', ed_part_name: 'Part', ed_part_value: 'Part value',
   },
   cn: {
     year: '年份', month: '月份', upload: '上传幻灯片', empty_title: '暂无简报',
@@ -67,6 +75,14 @@ const STR = {
     topics_no_match: '该月没有专题研究',
     analysis_empty_title: '暂无宏观分析', analysis_empty_text: '上传宏观分析报告（Word、PDF、PowerPoint 或图片），并填写日期。',
     analysis_no_match: '该月没有宏观分析', slides: '页', back: '返回',
+    ed_edit: '编辑内容', ed_exit: '退出编辑', ed_mode: '正在编辑简报', ed_changed: '有未保存的修改', ed_unchanged: '未修改', ed_undo: '撤销', ed_save: '保存',
+    ed_add_slide: '添加一页', ed_slide_after: '页', ed_delete_slide: '删除此页', ed_last_slide: '简报至少保留一页', ed_up: '上移', ed_down: '下移', ed_delete: '删除',
+    ed_add_block: '添加内容块', ed_insert: '插入', ed_discard: '放弃对这份简报的修改？', ed_saved: '简报已保存',
+    ed_pending: '已保存到 GitHub。网站将在几分钟内应用修改并重新构建，之后请刷新。',
+    ed_k_text: '正文', ed_k_callout: '提示框', ed_k_bullets: '要点列表', ed_k_table: '表格', ed_k_line: '折线图', ed_k_bar: '柱状图', ed_k_hbar: '横向条形图', ed_k_footnotes: '脚注',
+    ed_ph_title: '简报标题', ed_ph_slide: '页标题', ed_ph_subtitle: '副标题（可选）', ed_ph_block_title: '标题（可选）', ed_ph_text: '在此输入', ed_ph_item: '条目', ed_ph_notes: '注释，每行一条（可选）',
+    ed_row: '行', ed_col: '列', ed_header_row: '表头行', ed_tone: '所选单元格的颜色', ed_tone_none: '无颜色', ed_tone_positive: '绿色', ed_tone_negative: '红色', ed_tone_warning: '黄色', ed_tone_neutral: '灰色',
+    ed_cat: '类别', ed_series: '系列', ed_unit: '单位', ed_bar: '条形', ed_group: '分组', ed_label: '标签', ed_value: '数值', ed_part_name: '部分', ed_part_value: '部分数值',
   },
 };
 
@@ -125,7 +141,7 @@ function toast(msg, link) {
 }
 /* English version: the brief carries "en": {original: English}; shown when the interface is English */
 const CJK = /[㐀-䶿一-鿿]/;
-function english() { return state.lang === 'en' ? ((state.doc && state.doc.en) || {}) : null; }
+function english() { return state.lang === 'en' && !ED.on ? ((state.doc && state.doc.en) || {}) : null; }  // editing shows the words as saved
 function L(text) { const en = english(); return (en && text && en[text]) || text; }
 function brief(doc, text) { const en = state.lang === 'en' ? (doc.en || {}) : null; return (en && text && en[text]) || text; }
 function lacksEnglish(doc) {
@@ -242,7 +258,9 @@ function build() {
   const lm = h('label'); lm.appendChild(h('span')).id = 'mkMonthLbl'; const ms = h('select'); ms.id = 'mkMonth'; lm.appendChild(ms);
   const lw = h('label'); lw.id = 'mkWeekRow'; lw.appendChild(h('span')).id = 'mkWeekLbl'; const ws = h('select'); ws.id = 'mkWeek'; lw.appendChild(ws);
   const up = h('button', 'btn primary small'); up.type = 'button'; up.id = 'mkUpload';
-  ctl.appendChild(ly); ctl.appendChild(lm); ctl.appendChild(lw); ctl.appendChild(up);
+  const ed = h('button', 'btn small mk-edit'); ed.type = 'button'; ed.id = 'mkEdit'; ed.hidden = true;
+  ed.addEventListener('click', () => { if (ED.on) { if (leaveEdit()) show(state.topic, state.ym); } else enterEdit(); });
+  ctl.appendChild(ly); ctl.appendChild(lm); ctl.appendChild(lw); ctl.appendChild(ed); ctl.appendChild(up);
   ws.addEventListener('change', () => { state.weekFilter = ws.value; renderWeeklyList($('mkBody')); });
   bar.appendChild(ctl);
   card.appendChild(bar);
@@ -270,6 +288,7 @@ function paintShell() {
   $('mkWeekLbl').textContent = t('week');
   $('mkWeekRow').hidden = !topicWeeks();
   $('mkUpload').textContent = '⬆ ' + (fileTopic() ? t('upload_file') : t('upload'));
+  paintEditBtn();
   const all = months();
   const years = Array.from(new Set(all.map((m) => m.slice(0, 4)))).sort().reverse();
   const ys = $('mkYear'), ms = $('mkMonth'), ws = $('mkWeek');
@@ -306,6 +325,7 @@ function paintShell() {
 
 /* ---------------------------------------------------------------- render */
 async function show(topic, ym) {
+  if (ED.on && !leaveEdit()) { if (location.hash !== ED.hash) history.replaceState(null, '', ED.hash); return; }
   const seq = ++state.seq;
   build();
   // an address from before the topics (#/macro/2026-10) is a rate-hike brief
@@ -407,6 +427,7 @@ function renderDoc(body, doc) {
   try { when = new Date(doc.extracted_at).toLocaleDateString(locale(), {year: 'numeric', month: 'short', day: 'numeric'}); } catch (e) {}
   const model = doc.model === 'manual transcription' ? t('manual') : t('by_model', {model: doc.model || ''});
   meta.appendChild(h('span', null, t('extracted', {date: when}) + ' · ' + model));
+  paintEditBtn();
   if (state.lang === 'en' && lacksEnglish(doc) && !(window.DataLayer && window.DataLayer.mode === 'static')) {
     const enLink = h('a', null, t('en_make')); enLink.href = '#'; enLink.setAttribute('role', 'button');
     enLink.addEventListener('click', (ev) => { ev.preventDefault(); makeEnglish(); });
@@ -577,6 +598,331 @@ function renderTable(b) {
   return box;
 }
 
+/* ---------------------------------------------------------------- editing a brief in place
+   The brief's editing mode (编辑内容): a working copy of its title, slides and warnings (ED.doc) is
+   drawn with every word editable where it stands, a data grid under each chart (the chart redraws
+   as the numbers change), and controls to move, add and delete slides and blocks. Saving sends the
+   copy: PUT /api/macro/<topic>/<YYYY-MM> on the server, or macro/incoming/<topic>-<YYYY-MM>.edit.json
+   on GitHub Pages; blocks sent back unchanged stay exactly as they were (extract_macro.set_doc). */
+const ED = {on: false, doc: null, orig: '', hash: '', undo: [], cell: null};
+function edSnap() { return JSON.stringify(ED.doc); }
+function edChanged() { return ED.on && edSnap() !== ED.orig; }
+function edNum(text) {
+  const m = /-?\d+(?:\.\d+)?/.exec(String(text || '').replace(/,/g, '').replace(/[−–]/g, '-'));
+  return m ? Number(m[0]) : null;
+}
+function enterEdit() {
+  if (!state.doc || ED.on) return;
+  ED.doc = JSON.parse(JSON.stringify({title: state.doc.title || '', pages: state.doc.pages || [], warnings: state.doc.warnings || []}));
+  ED.orig = edSnap(); ED.hash = location.hash; ED.undo = []; ED.cell = null; ED.on = true;
+  paintEditBtn();
+  edRender();
+}
+function leaveEdit(force) {
+  if (!ED.on) return true;
+  if (!force && edChanged() && !confirm(t('ed_discard'))) return false;
+  ED.on = false; ED.doc = null;
+  paintEditBtn();
+  return true;
+}
+function paintEditBtn() {
+  const b = $('mkEdit'); if (!b) return;
+  b.hidden = fileTopic() || !state.doc;
+  b.textContent = ED.on ? t('ed_exit') : '✎ ' + t('ed_edit');
+  b.classList.toggle('on', ED.on);
+}
+function edPush() { ED.undo.push(edSnap()); if (ED.undo.length > 60) ED.undo.shift(); }
+function edPaint() {
+  const bar = document.querySelector('#mkBody .re-bar'); if (!bar) return;
+  const ch = edChanged();
+  bar.querySelector('.re-state').textContent = t('ed_mode') + ' · ' + (ch ? t('ed_changed') : t('ed_unchanged'));
+  bar.classList.toggle('dirty', ch);
+  bar.querySelector('.re-save').disabled = !ch;
+  bar.querySelector('.re-undo').disabled = !ED.undo.length;
+}
+let edTimer = 0;
+function edTyped() { clearTimeout(edTimer); edTimer = setTimeout(edPaint, 150); }
+/* an editable piece of text; onText(text, node) runs on every keystroke */
+function edText(node, value, onText, ph, multi) {
+  node.textContent = value || '';
+  node.contentEditable = 'true';
+  node.dataset.ph = ph || '';
+  node.addEventListener('input', () => { onText(multi ? node.innerText.replace(/\n+$/, '') : node.innerText.replace(/\s+/g, ' ').trim(), node); edTyped(); });
+  node.addEventListener('paste', (ev) => {
+    const txt = ev.clipboardData && ev.clipboardData.getData('text/plain');
+    if (txt == null) return;
+    ev.preventDefault(); document.execCommand('insertText', false, multi ? txt : txt.replace(/\s*\n\s*/g, ' '));
+  });
+  if (!multi) node.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); node.blur(); } });
+  return node;
+}
+function edBtn(box, txt, title, fn, dis) {
+  const x = h('button', null, txt); x.type = 'button'; x.title = title || ''; x.disabled = !!dis;
+  x.onmousedown = (ev) => ev.preventDefault();
+  x.onclick = fn; box.appendChild(x); return x;
+}
+function edOpt(v, label) { const o = h('option', null, label); o.value = v; return o; }
+function edRender() {
+  const body = $('mkBody'), y = window.scrollY;
+  body.textContent = '';
+  const doc = ED.doc;
+  const box = h('div', 'mk-ed');
+  // the bar: state, undo, add a slide, exit, save
+  const bar = h('div', 're-bar');
+  bar.appendChild(h('span', 're-state'));
+  edBtn(bar, '↶ ' + t('ed_undo'), '', () => { if (!ED.undo.length) return; ED.doc = JSON.parse(ED.undo.pop()); edRender(); }).className = 're-undo';
+  edBtn(bar, '+ ' + t('ed_add_slide'), '', () => { edPush(); doc.pages.push({n: doc.pages.length + 1, title: '', subtitle: '', blocks: [], warnings: []}); edRender(); });
+  edBtn(bar, t('ed_exit'), '', () => { if (leaveEdit()) show(state.topic, state.ym); });
+  edBtn(bar, t('ed_save'), '', edSave).className = 'primary re-save';
+  box.appendChild(bar);
+  const head = h('div', 'mk-head');
+  head.appendChild(edText(h('h2'), doc.title, (v) => { doc.title = v; }, t('ed_ph_title')));
+  head.appendChild(h('span', 'mk-period', keyLabel(state.ym)));
+  box.appendChild(head);
+  if (doc.warnings.length) {
+    const w = h('div', 'mk-warn');
+    w.appendChild(h('b', null, t('warn_title')));
+    const ul = h('ul');
+    doc.warnings.forEach((x, i) => {
+      const li = h('li', 're-li');
+      li.appendChild(edText(h('span'), x, (v) => { doc.warnings[i] = v; }, '', false));
+      edBtn(li, '✕', t('ed_delete'), () => { edPush(); doc.warnings.splice(i, 1); edRender(); });
+      ul.appendChild(li);
+    });
+    w.appendChild(ul); box.appendChild(w);
+  }
+  doc.pages.forEach((p, i) => box.appendChild(edPage(p, i)));
+  body.appendChild(box);
+  window.scrollTo(0, y);
+  edPaint();
+  ED.keepCell = false;
+  const f = body.querySelector('[data-ed-focus="new"]') || body.querySelector('[data-ed-focus]');  // a block just added first
+  if (f) { f.focus(); const r = document.createRange(); r.selectNodeContents(f); r.collapse(false); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); }
+}
+function edPage(p, i) {
+  const pages = ED.doc.pages;
+  const sec = h('section', 'mk-slide re-blk'); sec.id = 'mk-slide-' + (i + 1);
+  const ctl = h('div', 're-ctl');
+  edBtn(ctl, '↑', t('ed_up'), () => { edPush(); [pages[i - 1], pages[i]] = [pages[i], pages[i - 1]]; edRender(); }, i === 0);
+  edBtn(ctl, '↓', t('ed_down'), () => { edPush(); [pages[i + 1], pages[i]] = [pages[i], pages[i + 1]]; edRender(); }, i === pages.length - 1);
+  edBtn(ctl, '+ ' + t('ed_slide_after'), '', () => { edPush(); pages.splice(i + 1, 0, {title: '', subtitle: '', blocks: [], warnings: []}); edRender(); });
+  edBtn(ctl, '✕', t('ed_delete_slide'), () => { if (pages.length <= 1) { toast(t('ed_last_slide')); return; } edPush(); pages.splice(i, 1); edRender(); });
+  sec.appendChild(ctl);
+  const head = h('header');
+  head.appendChild(h('span', 'mk-no', String(i + 1)));
+  head.appendChild(edText(h('h3'), p.title, (v) => { p.title = v; }, t('ed_ph_slide')));
+  if (p.source_image) {
+    const a = h('a', 'mk-src', t('source')); a.target = '_blank'; a.rel = 'noopener';
+    a.href = 'data/macro/' + state.topic + '/' + state.ym + '/' + encodeURIComponent(p.source_image);
+    head.appendChild(a);
+  }
+  sec.appendChild(head);
+  sec.appendChild(edText(h('p', 'mk-sub'), p.subtitle, (v) => { p.subtitle = v; }, t('ed_ph_subtitle')));
+  const grid = h('div', 'mk-blocks');
+  p.blocks.forEach((b, k) => grid.appendChild(edBlock(p.blocks, k)));
+  sec.appendChild(grid);
+  const add = h('div', 'mk-ed-add'); add.appendChild(edInsert(p.blocks, null)); sec.appendChild(add);
+  return sec;
+}
+function edNew(kind) {
+  if (kind === 'table') return {type: 'table', title: '', columns: ['', '', ''], rows: [[{text: '', tone: 'none'}, {text: '', tone: 'none'}, {text: '', tone: 'none'}]], notes: []};
+  if (kind === 'line' || kind === 'bar') return {type: 'chart', kind, title: '', unit: '', notes: [], categories: ['', '', ''], series: [{name: '', points: [{text: '', value: null}, {text: '', value: null}, {text: '', value: null}]}]};
+  if (kind === 'hbar') return {type: 'chart', kind: 'hbar', title: '', unit: '', notes: [], bars: [{group: '', label: '', value: 0, text: '', parts: []}]};
+  if (kind === 'bullets' || kind === 'footnotes') return kind === 'bullets' ? {type: 'bullets', title: '', items: ['']} : {type: 'footnotes', items: ['']};
+  return {type: kind, title: '', text: ''};
+}
+function edInsert(list, at) {
+  const sel = h('select', 're-ins');
+  sel.appendChild(edOpt('', '+ ' + t(at == null ? 'ed_add_block' : 'ed_insert')));
+  ['text', 'callout', 'bullets', 'table', 'line', 'bar', 'hbar', 'footnotes'].forEach((k) => sel.appendChild(edOpt(k, t('ed_k_' + k))));
+  sel.onchange = () => {
+    const k = sel.value; sel.value = ''; if (!k) return;
+    edPush(); const b = edNew(k); b._focus = 1;
+    list.splice(at == null ? list.length : at, 0, b); edRender();
+  };
+  return sel;
+}
+function edBlock(list, k) {
+  const b = list[k];
+  const wide = b.type === 'table' || b.type === 'callout' || b.type === 'text' || b.type === 'footnotes' || (b.type === 'chart' && b.kind === 'hbar');
+  const box = h('div', 'mk-block re-blk' + (wide ? ' wide' : '') + ' mk-' + (b.type === 'chart' ? 'chart' : b.type));
+  const ctl = h('div', 're-ctl');
+  edBtn(ctl, '↑', t('ed_up'), () => { edPush(); [list[k - 1], list[k]] = [list[k], list[k - 1]]; edRender(); }, k === 0);
+  edBtn(ctl, '↓', t('ed_down'), () => { edPush(); [list[k + 1], list[k]] = [list[k], list[k + 1]]; edRender(); }, k === list.length - 1);
+  ctl.appendChild(edInsert(list, k + 1));
+  edBtn(ctl, '✕', t('ed_delete'), () => { edPush(); list.splice(k, 1); edRender(); });
+  box.appendChild(ctl);
+  const focus = b._focus; delete b._focus;
+  if (b.type !== 'footnotes') {
+    const ttl = edText(h('h4'), b.title, (v) => { b.title = v; }, t('ed_ph_block_title'));
+    if (focus) ttl.dataset.edFocus = 'new';
+    box.appendChild(ttl);
+  }
+  if (b.type === 'text' || b.type === 'callout') {
+    box.appendChild(edText(h('p'), b.text, (v) => { b.text = v; }, t('ed_ph_text'), true));
+  } else if (b.type === 'bullets' || b.type === 'footnotes') {
+    const ul = h(b.type === 'bullets' ? 'ul' : 'div');
+    b.items.forEach((x, i) => {
+      const li = edText(h(b.type === 'bullets' ? 'li' : 'p'), x, (v) => { b.items[i] = v; }, t('ed_ph_item'), false);
+      if (focus && b.type === 'footnotes' && i === 0) li.dataset.edFocus = 'new';
+      li.addEventListener('keydown', (ev) => {
+        if (ev.key === 'Enter') { ev.preventDefault(); edPush(); b.items.splice(i + 1, 0, ''); edRender(); edFocusItem(b, i + 1); }
+        else if (ev.key === 'Backspace' && !li.innerText.trim() && b.items.length > 1) { ev.preventDefault(); edPush(); b.items.splice(i, 1); edRender(); edFocusItem(b, Math.max(0, i - 1)); }
+      });
+      ul.appendChild(li);
+    });
+    ul._block = b;
+    box.appendChild(ul);
+  } else if (b.type === 'table') {
+    box.appendChild(edTable(b));
+  } else if (b.type === 'chart') {
+    box.appendChild(b.kind === 'hbar' ? edHBars(b) : edXY(b));
+  }
+  if (b.type === 'table' || b.type === 'chart') {
+    box.appendChild(edText(h('div', 'mk-notes mk-ed-notes'), (b.notes || []).join('\n'), (v) => { b.notes = v.split('\n').map((x) => x.trim()).filter(Boolean); }, t('ed_ph_notes'), true));
+  }
+  return box;
+}
+function edFocusItem(b, i) {
+  const holder = Array.from(document.querySelectorAll('#mkBody .mk-ed ul, #mkBody .mk-ed .mk-footnotes > div')).find((n) => n._block === b);
+  const n = holder && holder.children[i];
+  if (n) { n.focus(); const r = document.createRange(); r.selectNodeContents(n); r.collapse(false); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); }
+}
+/* table: header cells, body cells, a tone for the focused cell; rows and columns at the focused cell */
+function edTable(b) {
+  const wrap = h('div');
+  const width = () => Math.max(b.columns.length, ...b.rows.map((r) => r.length), 1);
+  const at = () => (ED.cell && ED.cell.b === b) ? ED.cell : {r: b.rows.length - 1, c: width() - 1};
+  const tools = h('div', 're-tbltools');
+  const op = (txt, fn) => edBtn(tools, txt, '', () => { edPush(); fn(); ED.keepCell = true; edRender(); });
+  const blank = () => ({text: '', tone: 'none'});
+  op('+ ' + t('ed_row'), () => { const p = at(); b.rows.splice(p.r + 1, 0, Array.from({length: width()}, blank)); ED.cell = {b, r: p.r + 1, c: p.c}; });
+  op('− ' + t('ed_row'), () => { const p = at(); if (b.rows.length > 1) b.rows.splice(p.r, 1); });
+  op('+ ' + t('ed_col'), () => { const p = at(); if (b.columns.length) b.columns.splice(p.c + 1, 0, ''); b.rows.forEach((r) => r.splice(p.c + 1, 0, blank())); });
+  op('− ' + t('ed_col'), () => { const p = at(); if (width() <= 1) return; if (b.columns.length) b.columns.splice(p.c, 1); b.rows.forEach((r) => r.splice(p.c, 1)); });
+  const tone = h('select', 're-tone');
+  ['none', 'positive', 'negative', 'warning', 'neutral'].forEach((x) => tone.appendChild(edOpt(x, t('ed_tone_' + x))));
+  tone.title = t('ed_tone');
+  tone.onchange = () => { const p = ED.cell && ED.cell.b === b ? ED.cell : null; if (!p || p.r < 0) return; edPush(); b.rows[p.r][p.c].tone = tone.value; edRender(); };
+  tools.appendChild(tone);
+  const hd = h('label', 're-hdr'); const cb = h('input'); cb.type = 'checkbox'; cb.checked = b.columns.length > 0;
+  cb.onchange = () => { edPush(); b.columns = cb.checked ? Array(width()).fill('') : []; edRender(); };
+  hd.appendChild(cb); hd.appendChild(document.createTextNode(' ' + t('ed_header_row'))); tools.appendChild(hd);
+  wrap.appendChild(tools);
+  const tb = h('table', 'mk-table');
+  const w = width();
+  if (b.columns.length) {
+    while (b.columns.length < w) b.columns.push('');
+    const tr = h('tr');
+    b.columns.forEach((c, j) => { const th = edText(h('th'), c, (v) => { b.columns[j] = v; }, ''); th.addEventListener('focus', () => { ED.cell = {b, r: -1, c: j}; }); tr.appendChild(th); });
+    const thead = h('thead'); thead.appendChild(tr); tb.appendChild(thead);
+  }
+  const tbody = h('tbody');
+  b.rows.forEach((row, r) => {
+    while (row.length < w) row.push(blank());
+    const tr = h('tr');
+    row.forEach((c, j) => {
+      const td = edText(h(j === 0 ? 'th' : 'td', 'tone-' + (c.tone || 'none')), c.text, (v) => { c.text = v; }, '');
+      td.addEventListener('focus', () => { ED.cell = {b, r, c: j}; tone.value = c.tone || 'none'; });
+      if (ED.keepCell && ED.cell && ED.cell.b === b && ED.cell.r === r && ED.cell.c === j) td.dataset.edFocus = '1';
+      tr.appendChild(td);
+    });
+    tbody.appendChild(tr);
+  });
+  tb.appendChild(tbody);
+  const sc = h('div', 'mk-scroll'); sc.appendChild(tb); wrap.appendChild(sc);
+  return wrap;
+}
+/* a line / bar chart: the drawing, and under it the grid of its data (categories across, a row per series) */
+function edXY(b) {
+  const wrap = h('div');
+  const pic = h('div', 'mk-ed-pic');
+  const draw = () => { pic.textContent = ''; const c = renderXYChart(Object.assign({}, b, {title: ''})); Array.from(c.children).forEach((n) => { if (n.tagName.toLowerCase() === 'svg' || n.classList.contains('mk-legend')) pic.appendChild(n); }); };
+  draw();
+  wrap.appendChild(pic);
+  const tools = h('div', 're-tbltools');
+  const kind = h('select'); [['line', 'ed_k_line'], ['bar', 'ed_k_bar']].forEach(([v, k]) => kind.appendChild(edOpt(v, t(k)))); kind.value = b.kind;
+  kind.onchange = () => { edPush(); b.kind = kind.value; edRender(); };
+  tools.appendChild(kind);
+  const op = (txt, fn) => edBtn(tools, txt, '', () => { edPush(); fn(); edRender(); });
+  op('+ ' + t('ed_cat'), () => { b.categories.push(''); b.series.forEach((sr) => sr.points.push({text: '', value: null})); });
+  op('− ' + t('ed_cat'), () => { if (b.categories.length <= 1) return; b.categories.pop(); b.series.forEach((sr) => sr.points.pop()); });
+  op('+ ' + t('ed_series'), () => { b.series.push({name: '', points: b.categories.map(() => ({text: '', value: null}))}); });
+  op('− ' + t('ed_series'), () => { if (b.series.length > 1) b.series.pop(); });
+  const unit = edText(h('span', 'mk-ed-unit'), b.unit, (v) => { b.unit = v; draw(); }, t('ed_unit'));
+  tools.appendChild(unit);
+  wrap.appendChild(tools);
+  const tb = h('table', 'mk-table mk-ed-grid');
+  const hr = h('tr'); hr.appendChild(h('th', null, ''));
+  b.categories.forEach((c, i) => hr.appendChild(edText(h('th'), c, (v) => { b.categories[i] = v; draw(); }, t('ed_cat'))));
+  const thead = h('thead'); thead.appendChild(hr); tb.appendChild(thead);
+  const tbody = h('tbody');
+  b.series.forEach((sr) => {
+    const tr = h('tr');
+    tr.appendChild(edText(h('th'), sr.name, (v) => { sr.name = v; draw(); }, t('ed_series')));
+    sr.points.forEach((pt) => tr.appendChild(edText(h('td'), pt.text, (v, n) => { pt.text = v; pt.value = edNum(v); n.classList.toggle('bad', !!v && pt.value === null); draw(); }, '')));
+    tbody.appendChild(tr);
+  });
+  tb.appendChild(tbody);
+  const sc = h('div', 'mk-scroll'); sc.appendChild(tb); wrap.appendChild(sc);
+  return wrap;
+}
+/* horizontal bars: the drawing, and a row per bar (group, label, value, highlighted part) */
+function edHBars(b) {
+  const wrap = h('div');
+  const pic = h('div', 'mk-ed-pic');
+  const draw = () => { pic.textContent = ''; const c = renderHBars(Object.assign({}, b, {title: ''})); Array.from(c.children).forEach((n) => pic.appendChild(n)); };
+  draw();
+  wrap.appendChild(pic);
+  const tools = h('div', 're-tbltools');
+  edBtn(tools, '+ ' + t('ed_bar'), '', () => { edPush(); const last = b.bars[b.bars.length - 1]; b.bars.push({group: last ? last.group : '', label: '', value: 0, text: '', parts: []}); edRender(); });
+  wrap.appendChild(tools);
+  const tb = h('table', 'mk-table mk-ed-grid');
+  const hr = h('tr'); ['ed_group', 'ed_label', 'ed_value', 'ed_part_name', 'ed_part_value', ''].forEach((k) => hr.appendChild(h('th', null, k ? t(k) : '')));
+  const thead = h('thead'); thead.appendChild(hr); tb.appendChild(thead);
+  const tbody = h('tbody');
+  const share = (bar) => { const pt = bar.parts[0]; if (!pt) return; const v = edNum(pt.text); pt.share = v === null ? null : Math.max(0, Math.min(1, /%/.test(pt.text) ? v / 100 : (bar.value ? v / bar.value : 0))); };
+  b.bars.forEach((bar, i) => {
+    const tr = h('tr');
+    tr.appendChild(edText(h('td'), bar.group, (v) => { bar.group = v; draw(); }, ''));
+    tr.appendChild(edText(h('td'), bar.label, (v) => { bar.label = v; draw(); }, ''));
+    tr.appendChild(edText(h('td'), bar.text, (v, n) => { bar.text = v; const x = edNum(v); n.classList.toggle('bad', x === null); if (x !== null) bar.value = x; share(bar); draw(); }, ''));
+    const part = () => { if (!bar.parts.length) bar.parts.push({name: '', text: '', share: null}); return bar.parts[0]; };
+    tr.appendChild(edText(h('td'), (bar.parts[0] || {}).name, (v) => { part().name = v; draw(); }, ''));
+    tr.appendChild(edText(h('td'), (bar.parts[0] || {}).text, (v) => { part().text = v; share(bar); draw(); }, ''));
+    const x = h('td', 'mk-ed-x'); edBtn(x, '✕', t('ed_delete'), () => { if (b.bars.length <= 1) return; edPush(); b.bars.splice(i, 1); edRender(); });
+    tr.appendChild(x);
+    tbody.appendChild(tr);
+  });
+  tb.appendChild(tbody);
+  const sc = h('div', 'mk-scroll'); sc.appendChild(tb); wrap.appendChild(sc);
+  return wrap;
+}
+async function edSave() {
+  if (!edChanged()) return;
+  const btn = document.querySelector('#mkBody .re-save'); if (btn) btn.disabled = true;
+  const DL = window.DataLayer, topic = state.topic, ym = state.ym;
+  const payload = JSON.parse(edSnap());
+  payload.pages.forEach((p, i) => { p.n = i + 1; });
+  try {
+    if (DL && DL.mode === 'static') {
+      await DL.commitFile('macro/incoming/' + topic + '-' + ym + '.edit.json', new TextEncoder().encode(JSON.stringify(payload, null, 2) + '\n'), 'macro: edit ' + topic + ' ' + ym);
+      leaveEdit(true);
+      toast(t('ed_pending'), DL.actionsUrl ? {text: t('view_actions'), href: DL.actionsUrl()} : null);
+      show(topic, ym);
+      return;
+    }
+    const r = await fetch('/api/macro/' + topic + '/' + ym, {method: 'PUT', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(payload)});
+    let data = null; try { data = await r.json(); } catch (e) {}
+    if (r.status === 401) { location.href = '/login.html?next=' + encodeURIComponent(location.hash); return; }
+    if (!r.ok) throw new Error((data && data.error) || (r.status + ' ' + r.statusText));
+    leaveEdit(true);
+    toast(t('ed_saved'));
+    state.indexTopic = null;
+    show(topic, ym);
+  } catch (e) { toast(e.message || String(e)); edPaint(); }
+}
+
 /* ---------------------------------------------------------------- upload dialog */
 function buildUploadDialog() {
   const ov = h('div', 'overlay'); ov.id = 'mkOverlay'; ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true');
@@ -741,7 +1087,10 @@ window.MacroMarket = {
     state.lang = toLang(lang); state.indexTopic = null;
     return topic ? show(topic, ym || null) : openLatest();
   },
-  invalidate() { state.indexTopic = null; },  // the panel's reports changed: reload the list on the next showing
+  invalidate() { state.indexTopic = null; },
+  // a brief being edited: leaving the page asks first (false: stay, the address is put back)
+  canLeave() { if (!ED.on || location.hash === ED.hash) return true; if (leaveEdit()) return true; history.replaceState(null, '', ED.hash); return false; },
+  hasChanges() { return edChanged(); },  // the panel's reports changed: reload the list on the next showing
   setLanguage(lang) {
     const next = toLang(lang);
     if (next === state.lang) return;

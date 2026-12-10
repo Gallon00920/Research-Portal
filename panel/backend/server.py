@@ -43,6 +43,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "backend"))
 
 import ai_assist  # noqa: E402  (report generation with Skills + the editing chat)
+import report_edit  # noqa: E402  (a report edited on the page)
 import translate as translator  # noqa: E402  (a report's twin in the other language)
 from parsers import IMAGE_EXTS, SLIDES_EXT, UPLOAD_EXTS, fill_from_file_name, parse_report  # noqa: E402
 
@@ -768,6 +769,48 @@ def api_update_report(rid: str, payload: dict[str, Any]):
     return meta
 
 
+@app.put("/api/reports/{rid}/content")
+def api_update_content(rid: str, payload: dict[str, Any]):
+    """The report as edited on the page (the reader's editing mode): {blocks, title?}. Blocks the
+    page sends back unchanged stay exactly as they were; see report_edit.py."""
+    d = report_dir(rid)
+    meta = read_meta(d) or {}
+    old = json.loads((d / "content.json").read_text(encoding="utf-8"))
+    img_dir = d / "images"
+    images = {f.name for f in img_dir.iterdir() if f.is_file()} if img_dir.is_dir() else set()
+    try:
+        meta, content = report_edit.apply(meta, old, payload.get("blocks"), payload.get("title"), images,
+                                          report_edit.table_renderer(img_dir), now_iso())
+    except report_edit.EditError as e:
+        raise HTTPException(400, str(e))
+    (d / "content.json").write_text(json.dumps(content, ensure_ascii=False), encoding="utf-8")
+    (d / "meta.json").write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
+    # the translation follows the edited original (an uploaded edition of the other language stays)
+    if not meta.get("translated_from") and twins_of(rid):
+        schedule_translation(rid)
+    return {"meta": meta, "content": content}
+
+
+EDIT_IMAGE_TYPES = {b"\x89PNG": ".png", b"\xff\xd8\xff": ".jpg", b"GIF8": ".gif", b"RIFF": ".webp"}
+
+
+@app.post("/api/reports/{rid}/images")
+async def api_add_image(rid: str, file: UploadFile = File(...)):
+    """A picture inserted into the report in the editing mode: stored next to the report's own
+    pictures; the block that shows it is saved with the content (PUT .../content)."""
+    d = report_dir(rid)
+    data = await file.read()
+    if len(data) > 10 * 1024 * 1024:
+        raise HTTPException(413, "the picture is larger than 10 MB")
+    ext = next((e for magic, e in EDIT_IMAGE_TYPES.items() if data.startswith(magic)), None)
+    if not ext or (ext == ".webp" and data[8:12] != b"WEBP"):
+        raise HTTPException(400, "only PNG, JPEG, GIF or WebP pictures")
+    name = f"edit_{uuid.uuid4().hex[:10]}{ext}"
+    (d / "images").mkdir(exist_ok=True)
+    (d / "images" / name).write_bytes(data)
+    return {"name": name}
+
+
 @app.delete("/api/reports/{rid}")
 def api_delete_report(rid: str):
     d = report_dir(rid)
@@ -1189,6 +1232,30 @@ def factors_notes(tab: str, ym: str, payload: dict[str, Any]):
     return {"ok": True, "notes": doc["notes"], "dismissed": doc["dismissed"]}
 
 
+@app.put("/api/factors/{tab}/{ym}/tables")
+def factors_tables(tab: str, ym: str, payload: dict[str, Any]):
+    """Save tables edited on the page (fund performance, annual performance, annual budget): {"tables": [...]}."""
+    ef = _factors_module()
+    try:
+        doc = ef.set_tables(tab, ym, payload.get("tables"))
+    except ef.ExtractionError as exc:
+        raise HTTPException(422, str(exc))
+    return {"ok": True, "doc": doc}
+
+
+@app.put("/api/factors/{tab}/{ym}/chart")
+def factors_chart(tab: str, ym: str, payload: dict[str, Any]):
+    """Save budget completion bars edited on the page: {"sections": [...], "legend": {...}}."""
+    ef = _factors_module()
+    if tab != "budget":
+        raise HTTPException(422, "only the budget completion charts can be edited this way")
+    try:
+        doc = ef.set_budget(ym, payload.get("sections"), payload.get("legend"))
+    except ef.ExtractionError as exc:
+        raise HTTPException(422, str(exc))
+    return {"ok": True, "doc": doc}
+
+
 # -------------------------------------------------------------------- macro / market
 def _macro_module():
     """macro/scripts/extract_macro.py, imported on first use (it needs the anthropic package)."""
@@ -1243,6 +1310,17 @@ def macro_translate(topic: str, ym: str):
     except em.ExtractionError as exc:
         raise HTTPException(422, str(exc))
     return {"ok": True, "count": len(doc.get("en") or {})}
+
+
+@app.put("/api/macro/{topic}/{key}")
+def macro_edit(topic: str, key: str, payload: dict[str, Any]):
+    """Save a slide brief as edited on its page: {title, pages, warnings}."""
+    em = _macro_module()
+    try:
+        doc = em.set_doc(topic, key, payload)
+    except em.ExtractionError as exc:
+        raise HTTPException(400, str(exc))
+    return {"ok": True, "doc": doc}
 
 
 # -------------------------------------------------------------------- static

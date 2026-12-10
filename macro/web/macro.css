@@ -114,3 +114,28 @@
 #view-macro .form > .lbl{margin:-6px 0 4px}
 @media (max-width: 720px){ #view-macro .mk-hrow{grid-template-columns:1fr} #view-macro .mk-hlabel{text-align:left} #view-macro .mk-bar-title{display:none} }
 @media print{ #view-macro .mk-bar{position:static} }
+
+/* ───────── editing a brief in place (编辑内容; the controls are shared with the report reader, app.css .re-*) ───────── */
+#view-macro .mk-edit.on{background:#FFF1C9; color:#7A5600; border-color:#F0D58A}
+#view-macro .mk-ed .re-bar{top:calc(var(--tb-top) + var(--mk-bar-h) + 6px)}
+#view-macro .mk-ed [contenteditable="true"]{cursor:text; border-radius:2px; min-height:1.2em}
+#view-macro .mk-ed [contenteditable="true"]:focus{outline:2px solid #9FC4F0; outline-offset:2px; background:#fff}
+#view-macro .mk-ed [contenteditable="true"]:empty::before{content:attr(data-ph); color:#A3ADB9; font-weight:400; font-style:italic}
+#view-macro .mk-ed .mk-head h2{flex:1; min-width:200px}
+#view-macro .mk-ed .mk-sub{margin:10px 20px 0; min-height:1.3em}
+#view-macro .mk-ed .mk-sub:empty:not(:focus){font-size:12px}
+#view-macro .mk-ed .mk-slide.re-blk{margin:0 0 22px; padding:0}
+#view-macro .mk-ed .mk-slide > .re-ctl{top:-14px; right:14px}
+#view-macro .mk-ed .mk-block.re-blk{margin:0; padding:6px 8px}
+#view-macro .mk-ed .mk-ed-add{padding:0 20px 16px}
+#view-macro .mk-ed .mk-ed-add select, #view-macro .mk-ed .re-ctl select{font-size:12px; padding:2px 4px; border:1px solid var(--line); border-radius:3px; background:#fff; color:var(--ink-2)}
+#view-macro .mk-ed .mk-warn li.re-li{display:flex; gap:6px; align-items:flex-start}
+#view-macro .mk-ed .mk-warn li.re-li span{flex:1}
+#view-macro .mk-ed .mk-warn li.re-li button{border:0; background:none; color:var(--muted); cursor:pointer}
+#view-macro .mk-ed .mk-ed-notes{display:block; white-space:pre-wrap; margin-top:6px}
+#view-macro .mk-ed .mk-ed-grid{font-size:12px; margin-top:4px}
+#view-macro .mk-ed .mk-ed-grid td, #view-macro .mk-ed .mk-ed-grid th{min-width:48px}
+#view-macro .mk-ed .mk-ed-grid td.bad{background:#fbe7e4; color:#b33a2b}
+#view-macro .mk-ed .mk-ed-unit{display:inline-block; min-width:60px; padding:2px 6px; border:1px solid var(--line); border-radius:3px; margin-left:6px}
+#view-macro .mk-ed .mk-ed-x button{border:0; background:none; color:var(--muted); cursor:pointer}
+#view-macro .mk-ed .re-tbltools select{font-size:12px; padding:2px 4px; border:1px solid var(--line); border-radius:3px; background:#fff}

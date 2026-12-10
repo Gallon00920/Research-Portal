@@ -440,6 +440,7 @@ function renderEmpty(s, period){
 
 /* ---------------------------------------------------------------- report reader */
 async function renderReport(id, anchor){
+  if (RE.on) leaveReportEdit(true);  // the route asked before leaving with changes
   let data;
   try { data = await DL.report(id); }
   catch (e) { if (e.needLogin){ handleErr(e); return; } toast(e.message); nav(hashDash()); return; }
@@ -1569,6 +1570,11 @@ async function freshen(){
 }
 async function route(){
   const h = parseHash();
+  if (window.MacroMarket && MacroMarket.canLeave && !MacroMarket.canLeave()) return;  // a slide brief being edited
+  if (RE.on){  // the editing mode: a jump inside the report stays in it; leaving asks first
+    if (h.view === 'art' && h.id === state.reportId && state.view === 'art'){ if (h.anchor){ const n = document.getElementById(h.anchor); if (n) n.scrollIntoView(); } return; }
+    if (!leaveReportEdit()){ history.replaceState(null, '', RE.hash); return; }
+  }
   try {
     if (h.view === 'dash' || h.view === 'sector') await freshen();
     if (h.view === 'dash') renderDash(h.space);
@@ -1581,6 +1587,363 @@ async function route(){
       await renderReport(h.id, h.anchor);
     }
   } catch (e) { toast(e.message); console.error(e); }
+}
+
+/* ---------------------------------------------------------------- editing a report in place
+   The reader's editing mode (编辑内容): the report is drawn from a working copy of its blocks
+   (RE.blocks) with every text, caption, list item and table cell editable where it stands; each
+   block has controls to move it, change its kind, insert a new block after it and delete it.
+   Typing changes the copy without redrawing; adding, moving and deleting redraw (and can be
+   undone). Saving sends the whole list (PUT /api/reports/<id>/content, or an "update_content"
+   commit on GitHub Pages); the server keeps unchanged blocks exactly as they were. */
+const RE = {on: false, blocks: null, title: '', orig: '', hash: '', undo: [], newImages: {}, cell: null};
+const RE_TEXT_KINDS = ['p', 'h1', 'h2', 'h3', 'callout', 'note', 'caption', 'lede', 'ul', 'ol'];
+function reActive(){ return RE.on && state.view === 'art'; }
+function reNumber(blocks){
+  let n = 0;
+  const visit = (list) => list.forEach(b => {
+    if (b.type === 'layout') b.cells.forEach(visit);
+    else if (b.type === 'image' || b.type === 'table'){ n++; b.exhibit = n; b.anchor = 'ex-' + n; }
+  });
+  visit(blocks);
+}
+function reSnap(){ return JSON.stringify({b: RE.blocks, t: RE.title}); }
+function reChanged(){ return RE.on && reSnap() !== RE.orig; }
+function rePlain(html){ const d = document.createElement('div'); d.innerHTML = html || ''; d.querySelectorAll('br').forEach(b => b.replaceWith('\n')); return (d.textContent || '').trim(); }
+function reHtml(text){ return escapeHtml(text || '').replace(/\n/g, '<br>'); }
+function reKind(b){
+  if (b.type === 'heading') return 'h' + b.level;
+  if (b.type === 'callout') return 'callout';
+  if (b.type === 'list') return b.ordered ? 'ol' : 'ul';
+  if (b.type === 'paragraph') return b.style || 'p';
+  return null;
+}
+function reBlockText(b){
+  if (b.type === 'heading' || b.type === 'callout') return b.text || '';
+  if (b.type === 'list') return b.items.map(rePlain).join('\n');
+  return b.html != null ? rePlain(b.html) : (b.text || '');
+}
+/* the same words as another kind of text block */
+function reConvert(b, kind){
+  const text = reBlockText(b);
+  if (kind === 'h1' || kind === 'h2' || kind === 'h3') return {type: 'heading', level: +kind[1], text: text.replace(/\s+/g, ' ').trim()};
+  if (kind === 'callout') return {type: 'callout', text};
+  if (kind === 'ul' || kind === 'ol'){
+    const items = b.type === 'list' ? b.items.slice() : text.split('\n').map(s => s.trim()).filter(Boolean).map(escapeHtml);
+    return {type: 'list', ordered: kind === 'ol', items: items.length ? items : ['']};
+  }
+  const html = b.type === 'paragraph' ? b.html : (b.type === 'list' ? b.items.join('<br>') : reHtml(text));
+  return {type: 'paragraph', html: html || '', text, style: kind === 'p' ? null : kind};
+}
+function reNew(kind){
+  if (kind === 'table') return {type: 'table', header: true, caption: '', note: '', rows: [['', '', ''], ['', '', ''], ['', '', '']]};
+  if (kind === 'pagebreak') return {type: 'pagebreak'};
+  return reConvert({type: 'paragraph', html: '', text: ''}, kind);
+}
+function rePush(){ RE.undo.push(JSON.stringify(RE.blocks)); if (RE.undo.length > 60) RE.undo.shift(); }
+
+function enterReportEdit(){
+  if (!state.report || RE.on) return;
+  RE.blocks = JSON.parse(JSON.stringify(state.report.content.blocks || []));
+  reNumber(RE.blocks);
+  RE.title = state.report.meta.title || '';
+  RE.orig = reSnap(); RE.hash = location.hash; RE.undo = []; RE.newImages = {}; RE.cell = null; RE.on = true;
+  document.body.classList.add('re-editing');
+  const dt = $('docTitle');
+  dt.contentEditable = 'true'; dt.spellcheck = false;
+  dt.oninput = () => { RE.title = dt.innerText.replace(/\s+/g, ' ').trim(); rePaint(); };
+  dt.onkeydown = (ev) => { if (ev.key === 'Enter'){ ev.preventDefault(); dt.blur(); } };
+  $('editContentLabel').textContent = t('re_editing');
+  reRender();
+}
+function leaveReportEdit(force){
+  if (!RE.on) return true;
+  if (!force && reChanged() && !confirm(t('re_discard'))) return false;
+  RE.on = false;
+  Object.values(RE.newImages).forEach(x => { try { URL.revokeObjectURL(x.url); } catch (e) {} });
+  RE.newImages = {};
+  document.body.classList.remove('re-editing');
+  const dt = $('docTitle'); dt.contentEditable = 'false'; dt.oninput = dt.onkeydown = null;
+  $('editContentLabel').textContent = t('re_edit');
+  return true;
+}
+/* leave the mode and draw the report as saved */
+function reClose(){
+  if (!leaveReportEdit()) return;
+  renderReport(state.reportId);
+}
+function reRender(focus){
+  const art = $('art'), y = window.scrollY;
+  art.innerHTML = '';
+  state.exhibits = [];
+  reNumber(RE.blocks);
+  art.appendChild(reBar());
+  const box = el('div', 're-doc');
+  reBlocks(RE.blocks, box);
+  if (!RE.blocks.length) box.appendChild(reInsert(RE.blocks, 0, t('re_add')));
+  art.appendChild(box);
+  window.scrollTo(0, y);
+  rePaint();
+  if (focus){
+    const n = art.querySelector('[data-re-focus="' + focus + '"]');
+    if (n){ n.focus(); const r = document.createRange(); r.selectNodeContents(n); r.collapse(false); const s = getSelection(); s.removeAllRanges(); s.addRange(r); }
+  }
+}
+let reFocusSeq = 0;
+function reBar(){
+  const bar = el('div', 're-bar');
+  bar.appendChild(el('span', 're-state'));
+  const undo = el('button', 're-undo', '↶ ' + t('re_undo')); undo.type = 'button';
+  undo.onclick = () => { if (!RE.undo.length) return; RE.blocks = JSON.parse(RE.undo.pop()); reRender(); };
+  bar.appendChild(undo);
+  bar.appendChild(reInsert(RE.blocks, null, t('re_add_end')));
+  const cancel = el('button', null, t('re_done')); cancel.type = 'button'; cancel.onclick = reClose;
+  const save = el('button', 'primary re-save', t('re_save')); save.type = 'button'; save.onclick = reSave;
+  bar.appendChild(cancel); bar.appendChild(save);
+  return bar;
+}
+function rePaint(){
+  const bar = document.querySelector('#art .re-bar');
+  if (!bar) return;
+  const ch = reChanged();
+  bar.querySelector('.re-state').textContent = t('re_mode') + ' · ' + (ch ? t('re_changed') : t('re_unchanged'));
+  bar.classList.toggle('dirty', ch);
+  bar.querySelector('.re-save').disabled = !ch;
+  bar.querySelector('.re-undo').disabled = !RE.undo.length;
+}
+let rePaintTimer = 0;
+function reTyped(){ clearTimeout(rePaintTimer); rePaintTimer = setTimeout(rePaint, 150); }
+/* a select that inserts a new block into list at index i (null: at the end) */
+function reInsert(list, i, label){
+  const s = el('select', 're-ins');
+  s.appendChild(opt('', '+ ' + label));
+  [['p', 're_k_p'], ['h1', 're_k_h1'], ['h2', 're_k_h2'], ['h3', 're_k_h3'], ['ul', 're_k_ul'], ['ol', 're_k_ol'], ['table', 're_k_table'],
+   ['image', 're_k_image'], ['callout', 're_k_callout'], ['note', 're_k_note'], ['pagebreak', 're_k_pagebreak']].forEach(([v, k]) => s.appendChild(opt(v, t(k))));
+  s.onchange = () => {
+    const kind = s.value; s.value = '';
+    if (!kind) return;
+    const at = i == null ? list.length : i;
+    if (kind === 'image'){ rePickImage(list, at); return; }
+    rePush();
+    const b = reNew(kind);
+    const id = 'n' + (++reFocusSeq);
+    b._focus = id;
+    list.splice(at, 0, b);
+    reRender(id);
+  };
+  return s;
+}
+function rePickImage(list, at){
+  const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/png,image/jpeg,image/gif,image/webp';
+  inp.onchange = async () => {
+    const f = inp.files && inp.files[0];
+    if (!f) return;
+    if (f.size > 10 * 1024 * 1024){ toast(t('re_img_big')); return; }
+    const url = URL.createObjectURL(f);
+    const size = await new Promise(res => { const im = new Image(); im.onload = () => res([im.naturalWidth, im.naturalHeight]); im.onerror = () => res([0, 0]); im.src = url; });
+    if (!size[0]){ URL.revokeObjectURL(url); toast(t('re_img_bad')); return; }
+    let name;
+    try {
+      if (DL.addImage) name = (await DL.addImage(state.reportId, f)).name;
+      else {  // GitHub Pages: the picture is committed with the content
+        const ext = {'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp'}[f.type] || 'png';
+        name = 'edit_' + Array.from(crypto.getRandomValues(new Uint8Array(5)), x => x.toString(16).padStart(2, '0')).join('') + '.' + ext;
+        const buf = new Uint8Array(await f.arrayBuffer());
+        let bin = ''; for (let k = 0; k < buf.length; k += 0x8000) bin += String.fromCharCode.apply(null, buf.subarray(k, k + 0x8000));
+        RE.newImages[name] = {url, b64: btoa(bin)};
+      }
+    } catch (e) { URL.revokeObjectURL(url); handleErr(e); return; }
+    if (DL.addImage) RE.newImages[name] = {url};
+    rePush();
+    list.splice(at, 0, {type: 'image', src: name, caption: '', note: '', width: size[0], height: size[1]});
+    reRender();
+  };
+  inp.click();
+}
+function reImgUrl(name){ return (RE.newImages[name] && RE.newImages[name].url) || imgUrl(name); }
+/* an editable piece of text: onText(node) runs on every keystroke */
+function reEditable(node, onText, ph, plain){
+  node.contentEditable = 'true';
+  node.dataset.ph = ph || '';
+  node.addEventListener('input', () => { onText(node); reTyped(); });
+  node.addEventListener('paste', (ev) => {  // pasted text comes in plain (no foreign styles)
+    const txt = ev.clipboardData && ev.clipboardData.getData('text/plain');
+    if (txt == null) return;
+    ev.preventDefault();
+    document.execCommand('insertText', false, plain ? txt.replace(/\s*\n\s*/g, ' ') : txt);
+  });
+  return node;
+}
+function reBlocks(list, target){
+  list.forEach((b, i) => target.appendChild(reWrap(list, i)));
+}
+function reWrap(list, i){
+  const b = list[i];
+  const w = el('div', 're-blk re-' + b.type);
+  w._block = b;
+  const ctl = el('div', 're-ctl');
+  const btn = (txt, title, fn, dis) => { const x = el('button', null, txt); x.type = 'button'; x.title = title; x.disabled = !!dis; x.onclick = fn; ctl.appendChild(x); };
+  const kind = reKind(b);
+  if (kind){
+    const s = el('select', 're-kind');
+    RE_TEXT_KINDS.forEach(k => s.appendChild(opt(k, t('re_k_' + k))));
+    s.value = kind;
+    s.onchange = () => { rePush(); const id = 'n' + (++reFocusSeq); const nb = reConvert(b, s.value); nb._focus = id; list[i] = nb; reRender(id); };
+    ctl.appendChild(s);
+  }
+  btn('↑', t('re_up'), () => { rePush(); [list[i - 1], list[i]] = [list[i], list[i - 1]]; reRender(); }, i === 0);
+  btn('↓', t('re_down'), () => { rePush(); [list[i + 1], list[i]] = [list[i], list[i + 1]]; reRender(); }, i === list.length - 1);
+  ctl.appendChild(reInsert(list, i + 1, t('re_insert')));
+  btn('✕', t('re_delete'), () => { rePush(); list.splice(i, 1); reRender(); });
+  w.appendChild(ctl);
+  w.appendChild(reBody(b, list, i));
+  return w;
+}
+function reFocusTag(node, b){ if (b._focus){ node.dataset.reFocus = b._focus; delete b._focus; } return node; }
+function reBody(b, list, i){
+  if (b.type === 'heading'){
+    const h = el(b.level === 1 ? 'h2' : (b.level === 2 ? 'h3' : 'h4'), 'h' + b.level, b.text);
+    reEditable(h, n => { b.text = n.innerText.replace(/\s+/g, ' ').trim(); }, t('re_ph_heading'), true);
+    h.addEventListener('keydown', ev => { if (ev.key === 'Enter'){ ev.preventDefault(); reSplitAfter(list, i, 'p'); } });
+    return reFocusTag(h, b);
+  }
+  if (b.type === 'paragraph'){
+    const p = el('p', b.style === 'note' ? 'note' : (b.style === 'caption' ? 'caption' : (b.style === 'lede' ? 'lede' : null)));
+    p.innerHTML = b.html != null ? b.html : escapeHtml(b.text || '');
+    reEditable(p, n => { b.html = n.innerHTML; b.text = n.innerText.trim(); }, t('re_ph_text'));
+    return reFocusTag(p, b);
+  }
+  if (b.type === 'callout'){
+    const c = el('div', 'callout'); c.innerHTML = reHtml(b.text);
+    reEditable(c, n => { b.text = n.innerText.trim(); }, t('re_ph_text'));
+    return reFocusTag(c, b);
+  }
+  if (b.type === 'list'){
+    const l = el(b.ordered ? 'ol' : 'ul');
+    const focus = b._focus; delete b._focus;
+    b.items.forEach((it, k) => {
+      const li = el('li'); li.innerHTML = it;
+      if (k === 0 && focus) li.dataset.reFocus = focus;
+      reEditable(li, n => { b.items[k] = n.innerHTML; }, t('re_ph_item'));
+      li.addEventListener('keydown', ev => {
+        if (ev.key === 'Enter' && !ev.shiftKey){  // a new item after this one
+          ev.preventDefault(); rePush();
+          b.items.splice(k + 1, 0, '');
+          reRenderListFocus(b, k + 1);
+        } else if (ev.key === 'Backspace' && !li.innerText.trim() && b.items.length > 1){
+          ev.preventDefault(); rePush();
+          b.items.splice(k, 1);
+          reRenderListFocus(b, Math.max(0, k - 1));
+        }
+      });
+      l.appendChild(li);
+    });
+    return l;
+  }
+  if (b.type === 'pagebreak') return el('hr', 'pb');
+  if (b.type === 'image') return reFigure(b);
+  if (b.type === 'table') return reTable(b);
+  if (b.type === 'layout'){
+    const wrap = el('div', b.cols === 2 ? 'pair' : 'gridwrap');
+    b.cells.forEach(cell => {
+      const cd = el('div', 're-cell');
+      reBlocks(cell, cd);
+      if (!cell.length) cd.appendChild(reInsert(cell, 0, t('re_add')));
+      wrap.appendChild(cd);
+    });
+    return wrap;
+  }
+  return el('div', 're-unknown', b.type);
+}
+/* redraw with the caret in item k of list block b */
+function reRenderListFocus(b, k){
+  reRender();
+  // find the list again by its object: the k-th li of the block drawn from b
+  const lists = Array.from(document.querySelectorAll('#art .re-blk.re-list'));
+  for (const w of lists){
+    if (w._block === b){ const li = w.querySelectorAll('li')[k]; if (li){ li.focus(); const r = document.createRange(); r.selectNodeContents(li); r.collapse(false); const s = getSelection(); s.removeAllRanges(); s.addRange(r); } break; }
+  }
+}
+/* Enter at the end of a heading: a new paragraph after it */
+function reSplitAfter(list, i, kind){
+  rePush();
+  const b = reNew(kind), id = 'n' + (++reFocusSeq); b._focus = id;
+  list.splice(i + 1, 0, b);
+  reRender(id);
+}
+function reFigure(b){
+  const fig = el('figure', b.slide ? 'fig slide' : 'fig');
+  const head = el('div', 'fig-head');
+  head.appendChild(reEditable(el('span', 'fig-cap', b.caption || ''), n => { b.caption = n.innerText.replace(/\s+/g, ' ').trim(); }, t('re_ph_caption'), true));
+  fig.appendChild(head);
+  if (b.unsupported) fig.appendChild(el('div', 'unsupported', t('unsupported_img')));
+  else {
+    const im = document.createElement('img');
+    im.src = reImgUrl(b.src); im.alt = b.caption || '';
+    if (b.width && b.width < 900) im.style.maxWidth = 'min(100%, ' + Math.round(b.width) + 'px)';
+    fig.appendChild(im);
+  }
+  fig.appendChild(reEditable(el('div', 'fig-note', b.note || ''), n => { b.note = n.innerText.trim(); }, t('re_ph_note')));
+  return fig;
+}
+/* rows and columns: the cell last focused says where (RE.cell = {b, r, c}) */
+function reTable(b){
+  const box = el('div', 're-table');
+  const head = el('div', 'tbl-head');
+  head.appendChild(reEditable(el('span', 'fig-cap', b.caption || ''), n => { b.caption = n.innerText.replace(/\s+/g, ' ').trim(); }, t('re_ph_caption'), true));
+  box.appendChild(head);
+  const tools = el('div', 're-tbltools');
+  const tb = (txt, fn) => { const x = el('button', null, txt); x.type = 'button'; x.onmousedown = ev => ev.preventDefault(); x.onclick = () => { rePush(); fn(); reRender('cell'); }; tools.appendChild(x); };
+  const at = () => (RE.cell && RE.cell.b === b) ? RE.cell : {r: b.rows.length - 1, c: (b.rows[0] || []).length - 1};
+  const width = () => Math.max(1, ...b.rows.map(r => r.length));
+  const shiftMarks = (fn) => { if (b.marks) b.marks = b.marks.map(fn).filter(Boolean); };
+  tb('+ ' + t('re_row'), () => { const p = at(); b.rows.splice(p.r + 1, 0, Array(width()).fill('')); shiftMarks(m => m[0] > p.r ? [m[0] + 1, m[1], m[2]] : m); RE.cell = {b, r: p.r + 1, c: p.c}; });
+  tb('− ' + t('re_row'), () => { const p = at(); if (b.rows.length <= 1) return; b.rows.splice(p.r, 1); shiftMarks(m => m[0] === p.r ? null : (m[0] > p.r ? [m[0] - 1, m[1], m[2]] : m)); RE.cell = {b, r: Math.min(p.r, b.rows.length - 1), c: p.c}; });
+  tb('+ ' + t('re_col'), () => { const p = at(); b.rows.forEach(r => r.splice(p.c + 1, 0, '')); shiftMarks(m => m[1] > p.c ? [m[0], m[1] + 1, m[2]] : m); RE.cell = {b, r: p.r, c: p.c + 1}; });
+  tb('− ' + t('re_col'), () => { const p = at(); if (width() <= 1) return; b.rows.forEach(r => r.splice(p.c, 1)); shiftMarks(m => m[1] === p.c ? null : (m[1] > p.c ? [m[0], m[1] - 1, m[2]] : m)); RE.cell = {b, r: p.r, c: Math.min(p.c, width() - 1)}; });
+  const hdr = el('label', 're-hdr');
+  const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = b.header !== false;
+  cb.onchange = () => { rePush(); b.header = cb.checked; reRender(); };
+  hdr.appendChild(cb); hdr.appendChild(document.createTextNode(' ' + t('re_header_row')));
+  tools.appendChild(hdr);
+  box.appendChild(tools);
+  const wrap = el('div', 'tbl-wrap'), table = el('table', 'data');
+  const marks = {}; (b.marks || []).forEach(m => { marks[m[0] + ':' + m[1]] = m[2]; });
+  const w = width();
+  b.rows.forEach((row, r) => {
+    while (row.length < w) row.push('');
+    const tr = el('tr');
+    row.forEach((c, j) => {
+      const cell = el(r === 0 && b.header !== false ? 'th' : 'td');
+      cell.textContent = c;
+      if (marks[r + ':' + j]) cell.classList.add('mk-' + marks[r + ':' + j]);
+      reEditable(cell, n => { b.rows[r][j] = n.innerText.replace(/\n+$/, ''); }, '');
+      cell.addEventListener('focus', () => { RE.cell = {b, r, c: j}; });
+      if (RE.cell && RE.cell.b === b && RE.cell.r === r && RE.cell.c === j) cell.dataset.reFocus = 'cell';
+      tr.appendChild(cell);
+    });
+    (r === 0 && b.header !== false ? (table.tHead || table.appendChild(el('thead'))) : (table.tBodies[0] || table.appendChild(el('tbody')))).appendChild(tr);
+  });
+  wrap.appendChild(table); box.appendChild(wrap);
+  box.appendChild(reEditable(el('p', 'note', b.note || ''), n => { b.note = n.innerText.trim(); }, t('re_ph_note')));
+  return box;
+}
+async function reSave(){
+  if (!reChanged()) return;
+  const bar = document.querySelector('#art .re-bar'); if (bar) bar.querySelector('.re-save').disabled = true;
+  const payload = {blocks: RE.blocks, title: RE.title};
+  const add = {};
+  Object.keys(RE.newImages).forEach(k => { if (RE.newImages[k].b64) add[k] = RE.newImages[k].b64; });
+  if (Object.keys(add).length) payload.images = add;
+  try {
+    const res = await DL.updateContent(state.reportId, payload);
+    leaveReportEdit(true);
+    if (afterWrite(res)){ renderReport(state.reportId); return; }
+    const hit = state.reports.find(r => r.id === state.reportId);
+    if (hit && res.meta) Object.assign(hit, res.meta);
+    toast(t('re_saved'));
+    renderReport(state.reportId);
+  } catch (e) { handleErr(e); rePaint(); }
 }
 
 /* ---------------------------------------------------------------- wire up */
@@ -1604,6 +1967,8 @@ function wire(){
   $('dlBtn').addEventListener('click', () => { if (state.reportId && DL.sourceUrl) window.open(DL.sourceUrl(state.reportId, state.report && state.report.meta), '_blank'); });
   $('printBtn').addEventListener('click', () => window.print());
   $('editBtn').addEventListener('click', () => { if (state.report) openUpload(state.sectorId, state.report.meta); });
+  $('editContentBtn').addEventListener('click', () => { if (RE.on) reClose(); else enterReportEdit(); });
+  window.addEventListener('beforeunload', ev => { if (reChanged() || (window.MacroMarket && MacroMarket.hasChanges && MacroMarket.hasChanges())){ ev.preventDefault(); ev.returnValue = ''; } });
   $('delBtn').addEventListener('click', async () => {
     if (!state.report || !confirm(t('confirm_delete'))) return;
     try {

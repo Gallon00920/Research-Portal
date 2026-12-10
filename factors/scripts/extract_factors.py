@@ -67,6 +67,8 @@ MAX_IMAGE_BYTES = 5 * 1024 * 1024
 INCOMING_RE = re.compile(r"^(" + "|".join(TABS) + r")-(\d{4})(?:-(\d{2}))?\.(png|jpe?g|webp|gif)$", re.I)
 # a request to file a month under another date: {"to": "YYYY-MM", "replace": false} ("YYYY" for a year)
 MOVE_RE = re.compile(r"^(" + "|".join(TABS) + r")-(\d{4}(?:-\d{2})?)\.move\.json$", re.I)
+# a table edit made on the site: {"tables": [...]} as set_tables takes it
+EDIT_RE = re.compile(r"^(" + "|".join(TABS) + r")-(\d{4}(?:-\d{2})?)\.edit\.json$", re.I)
 
 
 class ExtractionError(Exception):
@@ -344,6 +346,8 @@ def text_strings(doc: dict[str, Any]) -> dict[str, list[str]]:
                     add(notes, text)
         for note in table.get("footnotes") or []:
             add(notes, note)
+    for text in (doc.get("legend") or {}).values():  # legend wording set on the page
+        add(labels, text)
     for section in doc.get("sections") or []:  # budget completion slide
         add(labels, section.get("title"))
         for block in section.get("blocks") or []:
@@ -951,6 +955,205 @@ def set_notes(tab: str, key: str, notes: list[Any], dismissed: list[Any]) -> dic
     return doc
 
 
+EDITABLE_TABS = TABLE_TABS + ("yearplan",)
+MAX_CELL_CHARS = 500
+
+
+def set_tables(tab: str, key: str, tables: list[Any], translate: bool = True) -> dict[str, Any]:
+    """Save the text of a month's tables as edited on the page.
+
+    The fund performance and annual performance kinds hold one table (the document itself);
+    the annual budget sheet holds several (doc["tables"]).
+    tables  one entry per saved table, in the saved order: {"title", "name_header",
+            "columns": [{"label", "group"}], "rows": [{"name", "cells": [text, ...]}]}.
+            The shape cannot change here: the same tables, rows and columns as saved.
+    The figures are read again from the edited text, the totals are checked again, and the
+    cell colours, total rows and notes are kept. New Chinese text gets its English if a key
+    is set; without one the page offers to make it later.
+    """
+    if tab not in EDITABLE_TABS:
+        raise ExtractionError("only tables can be edited on the page")
+    if not valid_key(tab, key):
+        raise ExtractionError("unknown sub-tab or year")
+    path = DATA / tab / (key + ".json")
+    if not path.is_file():
+        raise ExtractionError(f"there is no data for {tab} {key}")
+    doc = json.loads(path.read_text(encoding="utf-8"))
+    single = tab in TABLE_TABS
+    saved = [doc] if single else (doc.get("tables") or [])
+    if not isinstance(tables, list) or len(tables) != len(saved):
+        raise ExtractionError("the edit does not have the same tables as the saved sheet; reload the page and edit again")
+    text = lambda v: clean_text(v)[:MAX_CELL_CHARS]
+    raw_tables = []
+    for i, (new, old) in enumerate(zip(tables, saved)):
+        if not isinstance(new, dict):
+            raise ExtractionError(f"table {i + 1} of the edit is not readable")
+        cols_old, rows_old = old.get("columns") or [], old.get("rows") or []
+        cols_new, rows_new = new.get("columns") or [], new.get("rows") or []
+        if len(cols_new) != len(cols_old) or len(rows_new) != len(rows_old):
+            raise ExtractionError(f"table {i + 1} of the edit has a different number of rows or columns; reload the page and edit again")
+        rows = []
+        for r_new, r_old in zip(rows_new, rows_old):
+            cells = (r_new or {}).get("cells") or []
+            if len(cells) != len(cols_old):
+                raise ExtractionError(f"a row of table {i + 1} has {len(cells)} values for {len(cols_old)} columns")
+            rows.append({"name": text((r_new or {}).get("name")), "cells": [text(c) for c in cells],
+                         "is_total": bool(r_old.get("total")), "marks": r_old.get("marks") or []})
+        raw_tables.append({
+            "title": text(new.get("title")), "name_header": text(new.get("name_header")),
+            "columns": [{"label": text((c or {}).get("label")), "group": text((c or {}).get("group"))} for c in cols_new],
+            "rows": rows, "footnotes": old.get("footnotes") or [],
+        })
+    def keep_styles(new_cols: list[dict[str, Any]], old_cols: list[dict[str, Any]]) -> None:
+        # a column whose header was not edited keeps the style it was saved with (a month saved
+        # before a style rule existed is not restyled by an edit elsewhere in its table)
+        for nc, oc in zip(new_cols, old_cols):
+            if nc.get("label") == (oc.get("label") or "") and nc.get("group") == (oc.get("group") or ""):
+                nc["style"] = oc.get("style") or ""
+
+    if single:
+        t = raw_tables[0]
+        body = normalize_performance({**t, "rows": [{k: v for k, v in r.items() if k != "marks"} for r in t["rows"]]})
+        keep_styles(body["columns"], doc.get("columns") or [])
+        for key in ("title", "name_header", "columns", "rows"):
+            doc[key] = body[key]
+        # the warnings about rows (read from the image) stay; the column checks are made again
+        doc["warnings"] = [w for w in (doc.get("warnings") or []) if not w.startswith(COLUMN_WARNING_PREFIX)] + body["warnings"]
+        doc["auto_notes"] = body["auto_notes"]
+    else:
+        body = normalize_yearplan({"title": doc.get("title") or "", "tables": raw_tables})
+        for new_t, old_t in zip(body["tables"], saved):
+            keep_styles(new_t["columns"], old_t.get("columns") or [])
+        doc["tables"], doc["warnings"] = body["tables"], body["warnings"]
+    doc["edited_at"] = now_iso()
+    if translate:
+        try:
+            add_english(doc)
+        except ExtractionError as exc:  # saved all the same; the English is made later
+            doc["en_error"] = str(exc)
+    _tidy_annotations(doc)
+    _write_doc(path, doc)
+    return doc
+
+
+
+MAX_PARTS, MAX_LABEL_CHARS = 12, 60
+LEGEND_KEY_RE = re.compile(r"^(_budget|_actual|m([1-9]|1[0-2])|[^\s].{0,59})$")
+
+
+def _amount_text(value: float, unit: str) -> str:
+    """An amount as the slides print it: 1,983万 / 5.8万 / 1,481,409."""
+    if value == int(value):
+        return f"{int(value):,}{unit}"
+    return f"{value:,.2f}".rstrip("0").rstrip(".") + unit
+
+
+def _amount(value: Any) -> float | int:
+    try:
+        v = float(value)
+    except (TypeError, ValueError):
+        raise ExtractionError("an amount in the edit is not a number")
+    if v != v or abs(v) > 1e12:
+        raise ExtractionError("an amount in the edit is out of range")
+    v = round(v, 2)
+    return int(v) if v == int(v) else v
+
+
+def set_budget(key: str, sections: list[Any], legend: Any = None, translate: bool = True) -> dict[str, Any]:
+    """Save a budget completion month's bars as edited on the page.
+
+    sections  the month's sections, blocks, charts and bars in the saved order and number; each bar
+              gives {"value": total, "segments": [{"label", "value", "derived"}]}. A bar with parts
+              is as tall as its parts together; a part marked derived keeps no printed amount and
+              is sized from the rest of the bar again (resolve_segments). Parts can be added,
+              removed and relabelled (the label's month picks the colour); bars cannot.
+    legend    {colour key: wording} for the legend: "_budget", "_actual" and the parts' keys
+              ("m8" for August, or a part's own label). Empty wording drops the entry.
+    """
+    tab = "budget"
+    if not valid_key(tab, key):
+        raise ExtractionError("unknown month")
+    path = DATA / tab / (key + ".json")
+    if not path.is_file():
+        raise ExtractionError(f"there is no data for {tab} {key}")
+    doc = json.loads(path.read_text(encoding="utf-8"))
+    saved = doc.get("sections") or []
+    mismatch = ExtractionError("the edit does not have the same charts and bars as the saved month; reload the page and edit again")
+    if not isinstance(sections, list) or len(sections) != len(saved):
+        raise mismatch
+    for sec_new, sec in zip(sections, saved):
+        blocks_new = (sec_new or {}).get("blocks") if isinstance(sec_new, dict) else None
+        if not isinstance(blocks_new, list) or len(blocks_new) != len(sec.get("blocks") or []):
+            raise mismatch
+        for blk_new, blk in zip(blocks_new, sec["blocks"]):
+            charts_new = (blk_new or {}).get("charts") if isinstance(blk_new, dict) else None
+            if not isinstance(charts_new, list) or len(charts_new) != len(blk.get("charts") or []):
+                raise mismatch
+            for ch_new, ch in zip(charts_new, blk["charts"]):
+                bars_new = (ch_new or {}).get("bars") if isinstance(ch_new, dict) else None
+                if not isinstance(bars_new, list) or len(bars_new) != len(ch.get("bars") or []):
+                    raise mismatch
+                for b_new, bar in zip(bars_new, ch["bars"]):
+                    if not isinstance(b_new, dict):
+                        raise mismatch
+                    _edit_bar(bar, b_new)
+    if legend is not None:
+        if not isinstance(legend, dict):
+            raise ExtractionError("the legend in the edit is not readable")
+        clean = {}
+        for k, v in legend.items():
+            k, v = clean_text(k)[:MAX_LABEL_CHARS], clean_text(v)[:MAX_LABEL_CHARS]
+            if k and v and LEGEND_KEY_RE.match(k):
+                clean[k] = v
+        if clean:
+            doc["legend"] = clean
+        else:
+            doc.pop("legend", None)
+    recheck_budget(doc)
+    doc["edited_at"] = now_iso()
+    if translate:
+        try:
+            add_english(doc)
+        except ExtractionError as exc:  # saved all the same; the English is made later
+            doc["en_error"] = str(exc)
+    _tidy_annotations(doc)
+    _write_doc(path, doc)
+    return doc
+
+
+def _edit_bar(bar: dict[str, Any], new: dict[str, Any]) -> None:
+    """Apply one bar of a budget edit. Printed texts stay as they were wherever the amount did not change."""
+    unit = bar.get("unit") or ""
+    segs_new = new.get("segments") or []
+    if not isinstance(segs_new, list) or len(segs_new) > MAX_PARTS:
+        raise ExtractionError(f"a bar can have at most {MAX_PARTS} parts")
+    if segs_new and bar.get("kind") != "actual":
+        raise ExtractionError("only actual bars are split into parts")
+    old = {(s.get("label"), s.get("value")): s for s in bar.get("segments") or []}
+    segments = []
+    for sg in segs_new:
+        if not isinstance(sg, dict):
+            raise ExtractionError("a part in the edit is not readable")
+        label = clean_text(sg.get("label"))[:MAX_LABEL_CHARS]  # some slides print a part with no label
+        if sg.get("derived"):
+            segments.append({"label": label, "value": None, "text": ""})  # sized again below from the bar
+            continue
+        value = _amount(sg.get("value"))
+        before = old.get((label, value))
+        segments.append({"label": label, "value": value, "text": before["text"] if before and before.get("text") else _amount_text(value, unit)})
+    # a slide's printed total can differ from its parts by rounding: it is kept until a part changes,
+    # and from then on the bar is as tall as its parts (a derived part keeps the share it had)
+    same = lambda parts: [(p.get("label") or "", None if p.get("derived") else p.get("value")) for p in parts]
+    parts_changed = same(segments) != same(bar.get("segments") or [])
+    if segments and parts_changed and not any(sg["value"] is None for sg in segments):
+        total = _amount(sum(sg["value"] for sg in segments))
+    else:
+        total = _amount(new.get("value"))
+    if total != bar.get("value"):
+        bar["value"], bar["text"] = total, _amount_text(total, unit)
+    bar["segments"] = segments
+
+
 def extract(tab: str, year: int, month: int, image: bytes, ext: str) -> dict[str, Any]:
     """Image -> Claude -> checked data on disk. Returns the saved document."""
     if tab not in TABS:
@@ -979,6 +1182,7 @@ def process_incoming() -> int:
     if not INCOMING.is_dir():
         return 0
     done = _process_moves()
+    done += _process_edits()
     for path in sorted(INCOMING.iterdir()):
         if not path.is_file() or path.name.startswith("."):
             continue
@@ -1036,6 +1240,32 @@ def _process_moves() -> int:
         path.unlink()
         done += 1
         log(f"{tab} {key} -> {to.group(0)}: date changed")
+    return done
+
+
+def _process_edits() -> int:
+    """Apply factors/incoming/<tab>-<key>.edit.json (tables or charts edited on the site), oldest first."""
+    done = 0
+    for path in sorted(INCOMING.iterdir()):
+        m = EDIT_RE.match(path.name) if path.is_file() else None
+        if not m:
+            continue
+        tab, key = m.group(1).lower(), m.group(2)
+        try:
+            request = json.loads(path.read_text(encoding="utf-8"))
+            if tab == "budget":  # the budget completion charts
+                set_budget(key, request.get("sections"), request.get("legend"), translate=False)
+            else:
+                set_tables(tab, key, request.get("tables"), translate=False)  # translate_missing() runs after
+        except (ValueError, AttributeError, ExtractionError) as exc:
+            FAILED.mkdir(parents=True, exist_ok=True)
+            shutil.move(str(path), str(FAILED / path.name))
+            (FAILED / (path.name + ".error.txt")).write_text(f"{now_iso()}  {exc}\n", encoding="utf-8")
+            print(f"::warning::Fund key factors: table edit {path.name} was not applied ({exc}); moved to factors/failed.")
+            continue
+        path.unlink()
+        done += 1
+        log(f"{tab} {key}: tables edited")
     return done
 
 

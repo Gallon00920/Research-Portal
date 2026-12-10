@@ -2,7 +2,7 @@
 
   python panel/backend/build_static.py --apply          (paths below are relative to panel/)
       * incoming/<id>.<ext>[.enc] + incoming/<id>.meta.json[.enc]  -> data/reports/<id>/ (parsed)
-      * ops/*.json[.enc] (update_meta / delete / sectors)          -> applied, then removed
+      * ops/*.json[.enc] (update_meta / update_content / delete / sectors)          -> applied, then removed
       * every report that has plaintext files gets an up-to-date encrypted copy
       * data/index.json(.enc) rebuilt (all report metadata)
 
@@ -290,6 +290,47 @@ def load_sectors() -> list[dict[str, Any]]:
     return json.loads(f.read_text(encoding="utf-8")) if f.exists() else []
 
 
+def update_content(d: Path, op: dict[str, Any], c: Crypto):
+    """A report edited on the page (op "update_content": blocks, title, and the pictures inserted,
+    as {name: base64}); the same rules as the server's PUT /api/reports/{id}/content."""
+    import tempfile
+
+    import report_edit
+
+    meta = read_meta(d, c)
+    if not meta:
+        raise RuntimeError("report not found")
+    new_images = {}
+    for name, b64 in (op.get("images") or {}).items():
+        if re.fullmatch(r"edit_[0-9a-f]{6,32}\.(png|jpg|gif|webp)", str(name)):
+            new_images[name] = base64.b64decode(b64)
+    bundle = None
+    if (d / "content.json").exists():
+        old = json.loads((d / "content.json").read_bytes())
+        img_dir = d / "images"
+        img_dir.mkdir(exist_ok=True)
+        for name, data in new_images.items():
+            (img_dir / name).write_bytes(data)
+        images = {f.name for f in img_dir.iterdir() if f.is_file()}
+    else:  # only the encrypted copy exists: its pictures live in the bundle
+        bundle = json.loads(c.read(d / "bundle.enc"))
+        old = bundle["content"]
+        for name, data in new_images.items():
+            bundle.setdefault("images", {})[name] = base64.b64encode(data).decode("ascii")
+        images = set(bundle.get("images") or {})
+        img_dir = Path(tempfile.mkdtemp())
+    meta, content = report_edit.apply(meta, old, op.get("blocks"), op.get("title"), images, report_edit.table_renderer(img_dir), now_iso())
+    if bundle is None:
+        save_report(d, meta, content, c)
+    else:
+        for f in img_dir.iterdir():  # the tables' zoom pictures drawn again
+            bundle["images"][f.name] = base64.b64encode(f.read_bytes()).decode("ascii")
+        shutil.rmtree(img_dir, ignore_errors=True)
+        bundle.update(meta=meta, content=content)
+        c.write_enc(d / "bundle.enc", dump(bundle))
+        c.write_enc(d / "meta.json.enc", dump(meta))
+
+
 def apply_ops(c: Crypto) -> int:
     if not OPS.exists():
         return 0
@@ -320,6 +361,8 @@ def apply_ops(c: Crypto) -> int:
                     meta["updated_at"] = now_iso()
                     save_report(d, meta, None, c)
                     remove_duplicates(meta, c)
+            elif kind == "update_content":
+                update_content(REPORTS / op["id"], op, c)
             elif kind == "delete":
                 shutil.rmtree(REPORTS / op["id"], ignore_errors=True)
             elif kind == "sectors":

@@ -194,25 +194,59 @@
 #view-factors .ff-table td.mk-green,#view-factors .ff-table th.mk-green{background:#D7EED8 !important}
 #view-factors .ff-table td.mk-blue,#view-factors .ff-table th.mk-blue{background:#D8E7F8 !important}
 #view-factors .ff-table td.mk-grey,#view-factors .ff-table th.mk-grey{background:#E6E8EC !important}
-/* the annual budget: the main table on the left, compact, in two thirds of the width; the smaller
-   tables in the third to its right, one under the other, as wide as the column and together as tall
-   as the main table (their rows grow to fill it). Below about 1280px wide the column goes under it. */
-#view-factors .ff-yp .ff-tablewrap{max-height:none}
-#view-factors .ff-yp-grid{display:grid; grid-template-columns:minmax(0, 2fr) minmax(0, 1fr); gap:24px; align-items:stretch}
-#view-factors .ff-yp-main{min-width:0}
-#view-factors .ff-yp-main .ff-yp{margin:0}
-#view-factors .ff-yp-main .ff-table{font-size:12.2px}
-#view-factors .ff-yp-main .ff-table th,#view-factors .ff-yp-main .ff-table td{padding:6px 7px}
-#view-factors .ff-yp-main .ff-table thead th.wrap{min-width:56px; max-width:96px}
-#view-factors .ff-yp-main .ff-table td.txt{min-width:96px; max-width:140px; font-size:11.8px; line-height:1.35}
-#view-factors .ff-yp-side{display:flex; flex-direction:column; gap:16px; min-width:0}
-#view-factors .ff-yp-side .ff-yp{margin:0; display:flex; flex-direction:column; flex-basis:auto; min-height:0}
-#view-factors .ff-yp-side .ff-yp-title{margin:0 0 6px}
-#view-factors .ff-yp-side .ff-tablewrap{flex:1 1 auto; display:flex; flex-direction:column}
-#view-factors .ff-yp-side .ff-table{flex:1 1 auto; font-size:12.8px}
-#view-factors .ff-yp-side .ff-table th,#view-factors .ff-yp-side .ff-table td{padding:6px 12px}
-#view-factors .ff-yp-side .ff-table td.txt{min-width:0; max-width:180px}
-@media (max-width: 1280px){
-  #view-factors .ff-yp-grid{grid-template-columns:minmax(0, 1fr)}
-  #view-factors .ff-yp-side .ff-yp{flex-grow:0 !important}
-}
+/* the annual budget: the main table first, then the smaller tables under it at half its width;
+   the small tables share one name-column width so their columns line up */
+#view-factors .ff-yp-scroll{overflow-x:auto; margin:0 0 4px}
+#view-factors .ff-yp-stack{width:fit-content; min-width:100%}
+#view-factors .ff-yp .ff-tablewrap{max-height:none; overflow:visible}
+#view-factors .ff-yp.small .ff-table tbody th,#view-factors .ff-yp.small .ff-table thead th:first-child{width:240px; min-width:240px}
+#view-factors .ff-yp.small .ff-yp-title{margin-top:0}
+#view-factors .ff-yp.small{width:50%; min-width:520px}
+/* editing the tables where they are */
+#view-factors .ff-editbar{display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; border-left:4px solid #C98A00; background:#FFF6DC; padding:10px 16px; border-radius:0 4px 4px 0; margin:0 0 16px; font-size:12.5px; line-height:1.6; color:var(--ink-2); position:sticky; top:calc(var(--tb-top, 0px) + var(--ff-bar-h, 0px)); z-index:5}
+#view-factors .ff-editbar .grow{flex:1 1 320px}
+#view-factors .ff-editbar .dirty{color:#9A6700; font-weight:600}
+#view-factors .ff-head .ff-edit-btn{margin-left:auto; align-self:center}
+#view-factors .ff-yp.ff-edit .ff-tablewrap{overflow:visible}
+#view-factors .ff-edit [data-f]{cursor:text; outline:1px dashed rgba(201,138,0,.45); outline-offset:-3px}
+#view-factors .ff-edit [data-f]:hover{outline-color:#C98A00}
+#view-factors .ff-edit [data-f]:focus{outline:2px solid var(--blue-600); outline-offset:-2px; background:#fff !important; color:var(--ink) !important}
+#view-factors .ff-edit [data-f].changed{box-shadow:inset 3px 0 0 #C98A00}
+#view-factors .ff-yp.ff-edit .ff-table th,#view-factors .ff-yp.ff-edit .ff-table td{position:static; min-width:48px}
+#view-factors .ff-yp.ff-edit .ff-table thead th{position:static}
+#view-factors .ff-edit h3.ff-yp-title[data-f]{display:inline-block; min-width:120px; padding:0 4px}
+/* editing the budget charts on the chart itself: boxes laid over the numbers, the parts beside each bar */
+#view-factors .ff-ce-wrap{position:relative}
+#view-factors .ff-ce-wrap svg .bar[data-ce]{cursor:pointer}
+#view-factors .ff-ce-o{position:absolute; z-index:2}
+#view-factors .ff-ce input{font:inherit; font-size:11.5px; height:22px; padding:1px 5px; border:1px solid #C9D3DF; border-radius:3px; background:#fff; color:var(--ink); box-sizing:border-box}
+#view-factors .ff-ce input:focus{outline:2px solid var(--blue-600); outline-offset:-1px; border-color:transparent}
+#view-factors .ff-ce input.bad{border-color:var(--ff-critical, #c0392b); background:#fdf3f2}
+#view-factors .ff-ce-amt{width:66px; text-align:right; font-variant-numeric:tabular-nums}
+#view-factors .ff-ce-amt.tot{width:100%; text-align:center; font-weight:700; color:var(--navy-700)}
+#view-factors .ff-ce-part{display:flex; align-items:center; gap:4px; background:rgba(255,255,255,.92); border-radius:3px}
+#view-factors .ff-ce-part i{width:10px; height:10px; border-radius:2px; flex:none}
+#view-factors .ff-ce-lab{width:52px}
+#view-factors .ff-ce-rm,#view-factors .ff-ce-add{font:inherit; font-size:11.5px; line-height:1; border:1px solid #C9D3DF; border-radius:3px; background:#fff; color:var(--ink-2); cursor:pointer}
+#view-factors .ff-ce-rm{width:20px; height:22px; padding:0}
+#view-factors .ff-ce-rm:hover{color:var(--ff-critical, #c0392b); border-color:currentColor}
+#view-factors .ff-ce-add{height:22px; padding:0 8px; color:var(--blue-600); border-style:dashed}
+#view-factors .ff-ce-add:hover{background:var(--chip)}
+#view-factors .ff-ce .ff-legend input.ff-ce-lg{height:22px; width:auto}
+/* 全年表现 (total return; calls & distributions) as on its slides: a grey rule on top, a white header
+   in navy, a navy line under the header and under the last row, thin grey lines between rows, no
+   vertical lines and no striped or hover rows. The slide's own cell highlights stay. */
+#view-factors .ff-plain .ff-tablewrap{border:0; border-radius:0; border-top:3px solid #B4B8BE}
+#view-factors .ff-plain .ff-table thead th{background:#fff; color:var(--navy-700); font-weight:700; border-left:0 !important}
+#view-factors .ff-plain .ff-table thead th.grp{border-bottom:1px solid #8FB2DA}
+#view-factors .ff-plain .ff-table thead tr:last-child th,#view-factors .ff-plain .ff-table thead th[rowspan]{border-bottom:2px solid var(--navy-800)}
+#view-factors .ff-plain .ff-table td,#view-factors .ff-plain .ff-table tbody th{border-left:0 !important; border-right:0}
+#view-factors .ff-plain .ff-table tbody td,#view-factors .ff-plain .ff-table tbody th{background:#fff; border-top:1px solid #E1E4E8}
+#view-factors .ff-plain .ff-table tbody tr:first-child td,#view-factors .ff-plain .ff-table tbody tr:first-child th{border-top:0}
+#view-factors .ff-plain .ff-table tbody tr:nth-child(even) td,#view-factors .ff-plain .ff-table tbody tr:nth-child(even) th,
+#view-factors .ff-plain .ff-table tbody tr:hover td,#view-factors .ff-plain .ff-table tbody tr:hover th{background:#fff}
+#view-factors .ff-plain .ff-table tbody th{color:var(--navy-800)}
+#view-factors .ff-plain .ff-table td.neg,#view-factors .ff-plain .ff-table tr.total td.neg{color:inherit}
+#view-factors .ff-plain .ff-table td.irr{font-weight:400; color:var(--ink)}
+#view-factors .ff-plain .ff-table tr.total td,#view-factors .ff-plain .ff-table tr.total th{background:#EEF3F9 !important; color:var(--navy-700); border-top:1px solid #E1E4E8}
+#view-factors .ff-plain .ff-table tbody tr:last-child td,#view-factors .ff-plain .ff-table tbody tr:last-child th{border-bottom:2px solid var(--navy-800)}

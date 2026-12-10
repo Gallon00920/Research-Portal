@@ -452,3 +452,39 @@ figure.fig.slide img{width:100%; height:auto}
 
 /* a report translated by Claude: the note beside the source file, with the way to the original */
 .translated{color:var(--muted)} .translated a{font-weight:600}
+
+/* ---- editing a report in place (编辑内容) ---- */
+.toolbar .re-toggle{color:var(--blue-600); font-weight:600}
+.re-editing .toolbar .re-toggle{background:#FFF1C9; color:#7A5600}
+.re-editing .ai-fab, .re-editing .ai-chat{display:none}
+.re-bar{position:sticky; top:calc(var(--tb-top) + 58px); z-index:25; display:flex; flex-wrap:wrap; gap:8px; align-items:center; background:#F4F7FB; border:1px solid #C9D6E6; border-radius:4px; padding:8px 12px; margin:0 0 18px; box-shadow:0 4px 10px -8px rgba(10,30,60,.35)}
+.re-bar.dirty{background:#FFF8E6; border-color:#F0D58A}
+.re-bar .re-state{font-size:12.5px; font-weight:600; color:var(--ink-2); margin-right:auto}
+.re-bar button, .re-bar select{font-size:12.5px; padding:4px 10px; border:1px solid var(--line); border-radius:3px; background:#fff; color:var(--ink); cursor:pointer}
+.re-bar button.primary{background:var(--blue-600); border-color:var(--blue-600); color:#fff}
+.re-bar button:disabled{opacity:.45; cursor:default}
+.re-blk{position:relative; margin:0 -8px 2px; padding:4px 8px; border-radius:4px; outline:1px dashed transparent; transition:outline-color .12s}
+.re-blk:hover{outline-color:#C9D6E6}
+.re-blk:focus-within{outline:1px solid #9FC4F0}
+.re-ctl{position:absolute; right:6px; top:-27px; z-index:6; display:none; gap:2px; align-items:center; background:#fff; border:1px solid var(--line); border-radius:4px; padding:2px; box-shadow:0 2px 6px rgba(10,30,60,.14)}
+.re-blk:hover > .re-ctl, .re-blk:focus-within > .re-ctl{display:flex}
+.re-blk .re-blk:hover > .re-ctl{z-index:7}
+.re-ctl button{font-size:12px; line-height:1; min-width:24px; padding:4px 6px; border-radius:3px; color:var(--ink-2); background:none; border:0; cursor:pointer}
+.re-ctl button:hover:not(:disabled){background:var(--chip); color:var(--blue-600)}
+.re-ctl button:last-child:hover{color:#b33a2b}
+.re-ctl button:disabled{opacity:.3; cursor:default}
+.re-ctl select, .re-cell > select, .re-doc > select{font-size:12px; padding:2px 4px; border:1px solid var(--line); border-radius:3px; background:#fff; color:var(--ink-2); max-width:150px}
+.re-cell{min-height:34px}
+.art [contenteditable="true"]{cursor:text; border-radius:2px}
+.art [contenteditable="true"]:focus{outline:2px solid #9FC4F0; outline-offset:2px; background:#fff}
+.art [contenteditable="true"]:empty::before{content:attr(data-ph); color:#A3ADB9; font-weight:400; font-style:italic}
+.art .fig-cap[contenteditable="true"], .art .fig-note[contenteditable="true"], .art p.note[contenteditable="true"]{display:block; min-height:1.4em}
+.art table.data th[contenteditable="true"]:focus, .art table.data td[contenteditable="true"]:focus{outline-offset:-2px}
+.art table.data td[contenteditable="true"], .art table.data th[contenteditable="true"]{min-width:44px; white-space:pre-wrap}
+.art table.data th[contenteditable="true"]:focus{background:var(--navy-800)}
+.re-tbltools{display:flex; flex-wrap:wrap; gap:4px; align-items:center; margin:0 0 6px; font-size:12px}
+.re-tbltools button{font-size:12px; padding:2px 8px; border:1px solid var(--line); border-radius:3px; background:#fff; color:var(--ink-2); cursor:pointer}
+.re-tbltools button:hover{color:var(--blue-600); border-color:#9FC4F0}
+.re-tbltools .re-hdr{margin-left:6px; color:var(--ink-2); cursor:pointer}
+.re-editing figure.fig img{cursor:default}
+@media print{ .re-bar, .re-ctl, .re-tbltools{display:none !important} }

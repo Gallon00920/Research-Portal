@@ -602,95 +602,83 @@
       "footnotes": []
     },
     {
-      "title": "",
+      "title": "预算",
       "name_header": "",
       "columns": [
         {
-          "label": "Equity",
+          "label": "",
           "group": "",
           "type": "number",
           "decimals": 0,
           "style": ""
         },
         {
-          "label": "Asset",
+          "label": "",
           "group": "",
-          "type": "number",
+          "type": "text",
           "decimals": 0,
           "style": ""
         }
       ],
       "rows": [
         {
-          "name": "Opening",
+          "name": "2027年全年预算",
           "total": false,
           "text": [
-            "345,424,475",
-            "345,424,475"
+            "27,338,553",
+            "-"
           ],
           "cells": [
-            345424475,
-            345424475
+            27338553,
+            null
           ]
         },
         {
-          "name": "Q1",
+          "name": "贷款",
           "total": false,
           "text": [
-            "342,451,435",
-            "352,701,435"
+            "(2,019,660)",
+            "*Apollo 1250万贷款用于还贷款"
           ],
           "cells": [
-            342451435,
-            352701435
+            -2019660,
+            null
           ]
         },
         {
-          "name": "Q2",
-          "total": false,
-          "text": [
-            "315,058,270",
-            "333,558,270"
-          ],
-          "cells": [
-            315058270,
-            333558270
-          ]
-        },
-        {
-          "name": "Q3",
-          "total": false,
-          "text": [
-            "307,558,270",
-            "330,258,270"
-          ],
-          "cells": [
-            307558270,
-            330258270
-          ]
-        },
-        {
-          "name": "Q4",
-          "total": false,
-          "text": [
-            "321,058,270",
-            "361,766,830"
-          ],
-          "cells": [
-            321058270,
-            361766830
-          ]
-        },
-        {
-          "name": "Average",
+          "name": "Net",
           "total": true,
           "text": [
-            "326,310,144",
-            "344,741,856"
+            "25,318,893",
+            "-"
           ],
           "cells": [
-            326310144,
-            344741856
+            25318893,
+            null
+          ]
+        },
+        {
+          "name": "OTF退出",
+          "total": true,
+          "text": [
+            "23,813,816",
+            "-"
+          ],
+          "cells": [
+            23813816,
+            null
+          ]
+        },
+        {
+          "name": "OTF+Guggenheim 退出",
+          "total": true,
+          "text": [
+            "20,873,816",
+            "-"
+          ],
+          "cells": [
+            20873816,
+            null
           ]
         }
       ],
@@ -783,83 +771,95 @@
       "footnotes": []
     },
     {
-      "title": "预算",
+      "title": "",
       "name_header": "",
       "columns": [
         {
-          "label": "",
+          "label": "Equity",
           "group": "",
           "type": "number",
           "decimals": 0,
           "style": ""
         },
         {
-          "label": "",
+          "label": "Asset",
           "group": "",
-          "type": "text",
+          "type": "number",
           "decimals": 0,
           "style": ""
         }
       ],
       "rows": [
         {
-          "name": "2027年全年预算",
+          "name": "Opening",
           "total": false,
           "text": [
-            "27,338,553",
-            "-"
+            "345,424,475",
+            "345,424,475"
           ],
           "cells": [
-            27338553,
-            null
+            345424475,
+            345424475
           ]
         },
         {
-          "name": "贷款",
+          "name": "Q1",
           "total": false,
           "text": [
-            "(2,019,660)",
-            "*Apollo 1250万贷款用于还贷款"
+            "342,451,435",
+            "352,701,435"
           ],
           "cells": [
-            -2019660,
-            null
+            342451435,
+            352701435
           ]
         },
         {
-          "name": "Net",
-          "total": true,
+          "name": "Q2",
+          "total": false,
           "text": [
-            "25,318,893",
-            "-"
+            "315,058,270",
+            "333,558,270"
           ],
           "cells": [
-            25318893,
-            null
+            315058270,
+            333558270
           ]
         },
         {
-          "name": "OTF退出",
-          "total": true,
+          "name": "Q3",
+          "total": false,
           "text": [
-            "23,813,816",
-            "-"
+            "307,558,270",
+            "330,258,270"
           ],
           "cells": [
-            23813816,
-            null
+            307558270,
+            330258270
           ]
         },
         {
-          "name": "OTF+Guggenheim 退出",
-          "total": true,
+          "name": "Q4",
+          "total": false,
           "text": [
-            "20,873,816",
-            "-"
+            "321,058,270",
+            "361,766,830"
           ],
           "cells": [
-            20873816,
-            null
+            321058270,
+            361766830
+          ]
+        },
+        {
+          "name": "Average",
+          "total": true,
+          "text": [
+            "326,310,144",
+            "344,741,856"
+          ],
+          "cells": [
+            326310144,
+            344741856
           ]
         }
       ],

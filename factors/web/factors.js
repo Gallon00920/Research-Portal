@@ -13,12 +13,15 @@
 (function () {
 'use strict';
 
-const TABS = ['performance', 'yearplan', 'budget', 'annual'];
+const TABS = ['performance', 'budget', 'annual', 'yearplan'];
 // the kinds of each sub-tab, in page order; every kind has its own months, uploads, notes and dates.
 // The address names the sub-tab: #/factors/<tab>[/<YYYY-MM>] (a kind's name is taken as its sub-tab)
 const KINDS = {performance: ['performance'], yearplan: ['yearplan'], annual: ['returns', 'calls'], budget: ['budget']};
 // kinds filed by year, not by month (#/factors/yearplan/2027): the annual budget sheet
 const YEARLY = ['yearplan'];
+// kinds whose tables can be edited on the page; the annual budget holds several tables, the others one
+const EDITABLE = ['performance', 'returns', 'calls', 'yearplan', 'budget'];  // budget: its bar charts
+function tablesOf(doc, kind) { return kind === 'yearplan' ? (doc.tables || []) : [doc]; }
 function yearly(kindOrTab) { return YEARLY.includes(kindOrTab) || (KINDS[kindOrTab] || []).some((k) => YEARLY.includes(k)); }
 function kindTab(kind) { return TABS.find((tab) => KINDS[tab].includes(kind)) || null; }
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -59,6 +62,21 @@ const STR = {
     note_need_text: 'Write the note that explains the ticked warning first',
     note_save: 'Save note', note_saving: 'Saving…', note_saved: 'Note saved',
     note_pending: 'Saved to GitHub. The site rebuilds in about 2 minutes; this page already shows the change.',
+    edit_tables: '✎ Edit tables', edit_save: 'Save', edit_back: 'Back to display',
+    edit_mode: 'Editing mode: click any cell, header, row name or table title and type. Enter moves down a row, Tab to the next cell.',
+    edit_orig: 'Tables show their original text while you edit; the English is made again after you save.',
+    edit_dirty: 'Unsaved changes', edit_none: 'No changes yet',
+    edit_discard: 'Leave editing mode and discard your unsaved changes?',
+    edit_saving: 'Saving…', edit_saved: 'Tables saved', edit_nothing: 'Nothing was changed',
+    edit_pending: 'Saved to GitHub. The site rebuilds in about 2 minutes, then shows the new figures and checks.',
+    edit_chart: '✎ Edit chart',
+    edit_mode_chart: 'Editing mode: type over any number on the chart and the bars redraw at once. Beside each actual bar are its parts (month, amount): × removes one, + adds one. The legend names at the top can be typed over too. Amounts take 110, 110万 or 1.1M.',
+    ce_add: '+ Part', ce_split: '+ Split', ce_month: 'Month',
+    be_notes: 'The commentary beside the charts (completion percentages and so on) is not recalculated.',
+    be_legend: 'Legend', be_legend_hint: 'What each colour means. Leave a box empty for the default wording.',
+    be_total: 'Total', be_sum: 'sum of the parts', be_add: '+ Add part', be_split: '+ Split into parts',
+    be_remove: 'Remove this part', be_label: 'Month (e.g. 8月) or name', be_amount: 'Amount', be_bad: 'not a number',
+    be_parts_of: 'Parts, bottom to top', be_saved: 'Chart saved',
     budget: 'Budget', actual: 'Actual', parts: 'Actual by month', derived: 'derived',
     data_table: 'Show the numbers as a table', th_chart: 'Chart', th_item: 'Item', th_value: 'Value', th_parts: 'Breakdown',
     key_completion: 'Budget completion', key_pos2: '100% or more', key_pos1: '75% to 99%', key_neg1: 'Below 75%', key_neg2: '0%',
@@ -103,6 +121,21 @@ const STR = {
     note_need_text: '请先填写用于解释所勾选提示的备注',
     note_save: '保存备注', note_saving: '正在保存…', note_saved: '备注已保存',
     note_pending: '已保存到 GitHub，网站约 2 分钟后重建；本页已显示更改。',
+    edit_tables: '✎ 编辑表格', edit_save: '保存', edit_back: '返回显示模式',
+    edit_mode: '编辑模式：点击任意单元格、表头、行名或表格标题即可直接修改。按 Enter 移到下一行，按 Tab 移到下一格。',
+    edit_orig: '编辑时表格显示原文；保存后会重新生成英文。',
+    edit_dirty: '有未保存的修改', edit_none: '尚未修改',
+    edit_discard: '退出编辑模式并放弃未保存的修改？',
+    edit_saving: '正在保存…', edit_saved: '表格已保存', edit_nothing: '没有任何修改',
+    edit_pending: '已保存到 GitHub，网站约 2 分钟后重建，届时显示新的数字与校验结果。',
+    edit_chart: '✎ 编辑图表',
+    edit_mode_chart: '编辑模式：直接在图上改写任意数字，柱子即时重绘。每根实际柱旁列出各部分（月份、金额）：× 删除，+ 添加。顶部图例文字也可直接改写。金额可输入 110、110万 或 1.1M。',
+    ce_add: '+ 部分', ce_split: '+ 拆分', ce_month: '月份',
+    be_notes: '图表旁的文字说明（完成度百分比等）不会自动重算。',
+    be_legend: '图例', be_legend_hint: '每种颜色代表的含义；留空则使用默认文字。',
+    be_total: '合计', be_sum: '各部分之和', be_add: '+ 添加部分', be_split: '+ 拆分为多个部分',
+    be_remove: '删除此部分', be_label: '月份（如 8月）或名称', be_amount: '金额', be_bad: '不是有效数字',
+    be_parts_of: '各部分（自下而上）', be_saved: '图表已保存',
     budget: '预算', actual: '实际', parts: '实际分月', derived: '推算',
     data_table: '以表格显示数字', th_chart: '图表', th_item: '项目', th_value: '数值', th_parts: '分项',
     key_completion: '预算完成度', key_pos2: '100% 及以上', key_pos1: '75%–99%', key_neg1: '低于 75%', key_neg2: '0%',
@@ -120,7 +153,9 @@ const STR = {
 };
 
 // doc: the document whose labels L() / LQ() translate (the one being drawn or edited); docs: the month's documents, by kind
-const state = {lang: 'en', tab: 'performance', ym: null, index: null, doc: null, docs: {}, noteKind: null, moveKind: null, built: false, seq: 0, picked: null};
+// editKind: the kind whose tables are open for editing on the page (null: display mode)
+// draft: the copy of the budget month being edited
+const state = {lang: 'en', tab: 'performance', ym: null, index: null, doc: null, docs: {}, noteKind: null, moveKind: null, built: false, seq: 0, picked: null, editKind: null, draft: null};
 const $ = (id) => document.getElementById(id);
 function t(key, vars) {
   let s = (STR[state.lang] || STR.en)[key];
@@ -161,7 +196,8 @@ function toast(msg, link) {
    written by Claude when the image is read. With the interface in English every label and
    sentence from the data is looked up there; with it in Chinese the original is shown. */
 const CJK = /[㐀-䶿一-鿿]/;
-function english() { return state.lang === 'en' ? ((state.doc && state.doc.en) || {}) : null; }
+// while tables are edited they show the text as saved, which is what is edited
+function english() { return state.lang === 'en' && !state.editKind ? ((state.doc && state.doc.en) || {}) : null; }
 /* a label or sentence from the data, in the interface language */
 function L(text) {
   const en = english();
@@ -309,6 +345,7 @@ function paintShell() {
 async function show(what, ym) {
   const seq = ++state.seq;
   build();
+  state.editKind = null; state.draft = null;  // another sub-tab, year or language: back in display mode
   state.tab = TABS.includes(what) ? what : (kindTab(what) || (TABS.includes(state.tab) ? state.tab : TABS[0]));
   const body = $('ffBody');
   body.classList.add('is-loading');
@@ -370,7 +407,15 @@ function renderDoc(body, doc, kind) {
   head.appendChild(h('h2', null, multi ? t('kind_' + kind) : (L(doc.title) || t('kind_' + kind))));
   head.appendChild(h('span', 'ff-period', monthLabel(state.ym)));
   if (multi && L(doc.title)) head.appendChild(h('span', 'ff-sub', L(doc.title)));
+  // every table can be edited where it is: a button opens editing mode
+  const editing = state.editKind === kind;
+  if (EDITABLE.includes(kind) && !editing) {
+    const eb = h('button', 'btn small ff-edit-btn', t(kind === 'budget' ? 'edit_chart' : 'edit_tables')); eb.type = 'button';
+    eb.addEventListener('click', () => enterEdit(kind));
+    head.appendChild(eb);
+  }
   body.appendChild(head);
+  if (editing) body.appendChild(editBar(kind));
   // a warning that a note explains (listed in doc.dismissed) is no longer shown
   const dismissed = doc.dismissed || [];
   const warnings = (doc.warnings || []).filter((x) => !dismissed.includes(x));
@@ -395,9 +440,18 @@ function renderDoc(body, doc, kind) {
     n.appendChild(action(t(doc.notes && doc.notes.length ? 'note_edit' : 'note_add'), false));
     body.appendChild(n);
   }
-  if (kind === 'budget') renderBudget(body, doc);
-  else if (kind === 'yearplan') { watchWidth(null); renderYearPlan(body, doc); }
-  else { watchWidth(null); renderPerformance(body, doc); }
+  if (kind === 'budget') { if (editing) renderBudgetEditor(body, kind); else renderBudget(body, doc); }
+  else if (kind === 'yearplan') { watchWidth(null); renderYearPlan(body, doc, kind); }
+  else {
+    watchWidth(null);
+    // data-t: the table's place in the month (always 0: these kinds hold one table)
+    // 全年表现 is drawn as its slides are: ruled lines only (no vertical lines, no striped rows)
+    const plain = kind === 'returns' || kind === 'calls';
+    const sec = h('div', 'ff-tbl' + (plain ? ' ff-plain' : '') + (editing ? ' ff-edit' : '')); sec.dataset.t = '0';
+    body.appendChild(sec);
+    renderPerformance(sec, doc, {edit: editing});
+    if (editing) watchEdits(body);
+  }
   const meta = h('div', 'ff-meta');
   let when = doc.extracted_at || '';
   try { when = new Date(doc.extracted_at).toLocaleDateString(locale(), {year: 'numeric', month: 'short', day: 'numeric'}); } catch (e) {}
@@ -445,33 +499,199 @@ function completionClass(v) {
 }
 /* the annual budget sheet: each of its tables, as the fund performance table is drawn, with the
    sheet's own filled cells and its notes column written out */
-function renderYearPlan(body, doc) {
-  // the main table on the left (two thirds of the width), the smaller tables one under the other in
-  // the third to its right, as wide as that column and together as tall as the main table, in the
-  // order they are stored (below the main table when the screen is too narrow for both)
+function renderYearPlan(body, doc, kind) {
+  // the main table first, then the smaller tables under it in the order they are stored, at half
+  // the main table's width. In editing mode every title, header, row name and cell can be
+  // typed into where it is; data-t is the table's place in the saved file.
+  const editing = state.editKind === kind;
   const tables = doc.tables || [];
   const size = (tb) => (tb.rows || []).length * ((tb.columns || []).length + 1);
   const main = tables.reduce((a, tb) => (a && size(a) >= size(tb) ? a : tb), null);
-  const grid = h('div', 'ff-yp-grid'), left = h('div', 'ff-yp-main'), right = h('div', 'ff-yp-side');
-  grid.appendChild(left); grid.appendChild(right);
-  body.appendChild(grid);
-  tables.forEach((tb) => {
-    const sec = h('div', 'ff-yp' + (tb === main ? ' main' : ''));
-    if (tb.title) sec.appendChild(h('h3', 'ff-yp-title', L(tb.title)));
-    (tb === main ? left : right).appendChild(sec);
-    // beside the main table the small tables share its height, each in proportion to its rows
-    if (tb !== main) sec.style.flexGrow = String((tb.rows || []).length + 1);
-    renderPerformance(sec, tb, {marks: true, text: true});
+  // one column as wide as the page, or as the main table when that is wider: every table fills it
+  const scroller = h('div', 'ff-yp-scroll'), stack = h('div', 'ff-yp-stack');
+  scroller.appendChild(stack); body.appendChild(scroller);
+  [main].concat(tables.filter((tb) => tb !== main)).forEach((tb) => {
+    if (!tb) return;
+    const sec = h('div', 'ff-yp ' + (tb === main ? 'main' : 'small') + (editing ? ' ff-edit' : ''));
+    sec.dataset.t = String(tables.indexOf(tb));
+    if (tb.title) {
+      const title = h('h3', 'ff-yp-title', L(tb.title));
+      if (editing) makeEditable(title, 'title');
+      sec.appendChild(title);
+    }
+    stack.appendChild(sec);
+    renderPerformance(sec, tb, {marks: true, text: true, edit: editing});
   });
-  if (!right.children.length) right.remove();
+  if (editing) watchEdits(body);
 }
+
+/* ---------------------------------------------------------------- editing the tables */
+function makeEditable(el, field, at) {
+  el.dataset.f = field;
+  Object.keys(at || {}).forEach((k) => { el.dataset[k] = String(at[k]); });
+  try { el.contentEditable = 'plaintext-only'; } catch (e) { el.contentEditable = 'true'; }
+  if (el.contentEditable !== 'plaintext-only') el.contentEditable = 'true';
+  el.spellcheck = false;
+  el.dataset.orig = el.textContent;
+}
+function editedValue(el) { return (el.textContent || '').replace(/\s+/g, ' ').trim(); }
+function changedCells(kind) {
+  return Array.from(document.querySelectorAll('#ffk-' + kind + ' .ff-edit [data-f]')).filter((el) => editedValue(el) !== el.dataset.orig.replace(/\s+/g, ' ').trim());
+}
+/* how many things were changed: cells of a table, or bars and the legend of the budget charts */
+function editCount(kind) { return kind === 'budget' ? budgetChanges() : changedCells(kind).length; }
+function paintEditState(kind) {
+  const n = editCount(kind), st = $('ffEditState');
+  if (st) { st.textContent = n ? t('edit_dirty') + ' (' + n + ')' : t('edit_none'); st.className = 'ff-edit-state' + (n ? ' dirty' : ''); }
+}
+function watchEdits(body) {
+  if (body.dataset.editWired) return;  // the section is redrawn in place: listen once
+  body.dataset.editWired = '1';
+  body.addEventListener('input', (ev) => {
+    const el = ev.target.closest && ev.target.closest('[data-f]');
+    if (!el || !state.editKind) return;
+    el.classList.toggle('changed', editedValue(el) !== el.dataset.orig.replace(/\s+/g, ' ').trim());
+    paintEditState(state.editKind);
+  });
+  body.addEventListener('keydown', (ev) => {
+    const el = ev.target.closest && ev.target.closest('[data-f]');
+    if (!el) return;
+    if (ev.key === 'Escape') { el.blur(); return; }
+    if (ev.key !== 'Enter') return;
+    // Enter never writes a new line: it moves to the same column one row down, as in a spreadsheet
+    ev.preventDefault();
+    const sec = el.closest('[data-t]'), f = el.dataset.f;
+    let next = null;
+    if (f === 'cell' || f === 'name') {
+      next = sec.querySelector('[data-f="' + f + '"][data-r="' + (Number(el.dataset.r) + 1) + '"]' + (f === 'cell' ? '[data-c="' + el.dataset.c + '"]' : ''));
+    }
+    if (next) {
+      next.focus();
+      const range = document.createRange(); range.selectNodeContents(next);
+      const sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(range);
+    } else el.blur();
+  });
+}
+function editBar(kind) {
+  const bar = h('div', 'ff-editbar');
+  const msg = h('div', 'grow');
+  msg.appendChild(h('b', null, t(kind === 'budget' ? 'edit_mode_chart' : 'edit_mode')));
+  if (state.lang === 'en') msg.appendChild(h('div', null, t('edit_orig')));
+  if (kind === 'budget') msg.appendChild(h('div', null, t('be_notes')));
+  bar.appendChild(msg);
+  const st = h('span', 'ff-edit-state', t('edit_none')); st.id = 'ffEditState';
+  bar.appendChild(st);
+  const back = h('button', 'btn small', t('edit_back')); back.type = 'button';
+  back.addEventListener('click', () => leaveEdit(kind, false));
+  const save = h('button', 'btn primary small', t('edit_save')); save.type = 'button'; save.id = 'ffEditSave';
+  save.addEventListener('click', () => saveEdit(kind));
+  bar.appendChild(back); bar.appendChild(save);
+  return bar;
+}
+function redrawKind(kind) { const sec = $('ffk-' + kind); if (sec && state.docs[kind]) renderDoc(sec, state.docs[kind], kind); }
+function enterEdit(kind) {
+  if (!state.docs[kind]) return;
+  // one table at a time: 全年表现 shows two kinds on one page
+  const other = state.editKind;
+  if (other && other !== kind) {
+    if (editCount(other) && !window.confirm(t('edit_discard'))) return;
+    state.editKind = null; state.draft = null; redrawKind(other);
+  }
+  // the budget charts are edited on a copy, redrawn as it changes; tables are edited in their cells
+  state.draft = kind === 'budget' ? JSON.parse(JSON.stringify(state.docs[kind])) : null;
+  state.editKind = kind;
+  redrawKind(kind);
+}
+/* back to display mode; unsaved changes are dropped (after asking, unless force) */
+function leaveEdit(kind, force) {
+  if (!force && editCount(kind) && !window.confirm(t('edit_discard'))) return;
+  state.editKind = null; state.draft = null;
+  redrawKind(kind);
+}
+/* the edited text of every table, in the saved order and shape (set_tables in extract_factors.py) */
+function collectTables(kind) {
+  const doc = state.docs[kind];
+  const out = tablesOf(doc, kind).map((tb) => ({
+    title: tb.title || '', name_header: tb.name_header || '',
+    columns: (tb.columns || []).map((c) => ({label: c.label || '', group: c.group || ''})),
+    rows: (tb.rows || []).map((r) => ({name: r.name || '', cells: (tb.columns || []).map((c, j) => { const v = (r.text || [])[j]; return v === undefined || v === null ? '' : String(v); })})),
+  }));
+  changedCells(kind).forEach((el) => {
+    const tb = out[Number(el.closest('[data-t]').dataset.t)], v = editedValue(el), f = el.dataset.f;
+    const r = Number(el.dataset.r), c = Number(el.dataset.c);
+    if (f === 'title') tb.title = v;
+    else if (f === 'name_header') tb.name_header = v;
+    else if (f === 'group') { for (let k = 0; k < Number(el.dataset.n); k++) tb.columns[c + k].group = v; }
+    else if (f === 'label') tb.columns[c].label = v;
+    else if (f === 'name') tb.rows[r].name = v;
+    else if (f === 'cell') tb.rows[r].cells[c] = v;
+  });
+  return out;
+}
+/* a figure typed into a cell, read as the server reads it: 1,234 / (1,234) / -5.2% / - */
+function cellNumber(text) {
+  let s = String(text || '').replace(/[,\s，]/g, '').replace(/[−–]/g, '-');
+  const neg = /^\(.*\)$/.test(s);
+  s = s.replace(/^\((.*)\)$/, '$1').replace(/%$/, '');
+  if (!/^[+-]?(\d+(\.\d+)?|\.\d+)$/.test(s)) return null;
+  return neg ? -Number(s) : Number(s);
+}
+async function saveEdit(kind) {
+  const doc = state.docs[kind], ym = state.ym;
+  if (!doc || !ym) return;
+  if (!editCount(kind)) { leaveEdit(kind, true); toast(t('edit_nothing')); return; }
+  if (kind === 'budget') { saveBudget(); return; }
+  const tables = collectTables(kind);
+  const DL = window.DataLayer, btn = $('ffEditSave'), st = $('ffEditState');
+  if (btn) btn.disabled = true;
+  if (st) st.textContent = t('edit_saving');
+  try {
+    let pending = false;
+    if (DL && DL.mode === 'static') {
+      // on GitHub Pages the edit is committed as a request; the build workflow applies it, reads
+      // the figures again and checks the totals. Until then the page shows the typed text.
+      const request = {tables, requested_at: new Date().toISOString()};
+      await DL.commitFile('factors/incoming/' + kind + '-' + ym + '.edit.json', new TextEncoder().encode(JSON.stringify(request, null, 2) + '\n'), 'factors: edit tables ' + kind + ' ' + ym);
+      const next = JSON.parse(JSON.stringify(doc));
+      tables.forEach((tb, i) => {
+        const to = tablesOf(next, kind)[i];
+        to.title = tb.title; to.name_header = tb.name_header;
+        tb.columns.forEach((c, j) => { to.columns[j].label = c.label; to.columns[j].group = c.group; });
+        tb.rows.forEach((r, k) => {
+          to.rows[k].name = r.name;
+          to.rows[k].text = r.cells.map((x) => x || '-');
+          to.rows[k].cells = r.cells.map(cellNumber);
+        });
+      });
+      state.docs[kind] = next; pending = true;
+    } else {
+      const r = await fetch('/api/factors/' + kind + '/' + ym + '/tables', {method: 'PUT', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({tables})});
+      let data = null; try { data = await r.json(); } catch (e) {}
+      if (r.status === 401) { location.href = '/login.html?next=' + encodeURIComponent(location.hash); return; }
+      if (!r.ok) throw new Error((data && (data.error || data.detail)) || (r.status + ' ' + r.statusText));
+      state.docs[kind] = data.doc;
+    }
+    state.editKind = null;
+    if (kindTab(kind) === state.tab && state.ym === ym) redrawKind(kind);
+    if (pending) toast(t('edit_pending'), DL.actionsUrl ? {text: t('view_actions'), href: DL.actionsUrl()} : null);
+    else toast(t('edit_saved'));
+  } catch (e) {
+    if (st) { st.textContent = e.message || String(e); st.className = 'ff-edit-state dirty'; }
+    if (btn) btn.disabled = false;
+  }
+}
+window.addEventListener('beforeunload', (ev) => {
+  if (state.editKind && editCount(state.editKind)) { ev.preventDefault(); ev.returnValue = ''; }
+});
 function renderPerformance(body, doc, opts) {
   opts = opts || {};
   const cols = doc.columns || [], rows = doc.rows || [];
   const wrap = h('div', 'ff-tablewrap');
   const table = h('table', 'ff-table');
   const thead = h('thead'), r1 = h('tr'), r2 = h('tr');
+  const ed = !!opts.edit;  // editing mode: headers, row names and cells take typing (data-f says which)
   const first = h('th', null, L(doc.name_header) || ''); first.rowSpan = 2; first.scope = 'col';
+  if (ed) makeEditable(first, 'name_header');
   r1.appendChild(first);
   const groupStart = cols.map((c, j) => j === 0 || c.group !== cols[j - 1].group || !c.group);
   for (let j = 0; j < cols.length;) {
@@ -480,14 +700,17 @@ function renderPerformance(body, doc, opts) {
       let n = 1;
       while (j + n < cols.length && cols[j + n].group === c.group) n++;
       const g = h('th', 'grp g-start', L(c.group)); g.colSpan = n; g.scope = 'colgroup';
+      if (ed) makeEditable(g, 'group', {c: j, n});
       r1.appendChild(g);
       for (let k = 0; k < n; k++) {
         const th = h('th', 'wrap' + (k === 0 ? ' g-start' : ''), L(cols[j + k].label)); th.scope = 'col';
+        if (ed) makeEditable(th, 'label', {c: j + k});
         r2.appendChild(th);
       }
       j += n;
     } else {
       const th = h('th', 'wrap g-start', L(c.label)); th.rowSpan = 2; th.scope = 'col';
+      if (ed) makeEditable(th, 'label', {c: j});
       r1.appendChild(th);
       j += 1;
     }
@@ -498,9 +721,10 @@ function renderPerformance(body, doc, opts) {
   if (!(opts.text && !doc.name_header && cols.every((c) => !c.label && !c.group))) table.appendChild(thead);
 
   const tbody = h('tbody');
-  rows.forEach((row) => {
+  rows.forEach((row, i) => {
     const tr = h('tr', row.total ? 'total' : '');
     const name = h('th', null, L(row.name)); name.scope = 'row';
+    if (ed) makeEditable(name, 'name', {r: i});
     tr.appendChild(name);
     const marks = {};
     if (opts.marks) (row.marks || []).forEach((m) => { marks[m.col] = m.color; });
@@ -509,7 +733,10 @@ function renderPerformance(body, doc, opts) {
       const text = (row.text || [])[j], v = (row.cells || [])[j];
       const isText = opts.text && c.type === 'text';
       const blank = text === undefined || text === '' || (isText && text === '-');  // an empty note is left empty
-      const td = h('td', null, blank ? (isText ? '' : '-') : (isText ? L(text) : text));
+      // while editing a cell shows the text as saved (an empty note stays empty)
+      const shown = ed ? (blank && isText ? '' : (text === undefined || text === null ? '' : String(text))) : (blank ? (isText ? '' : '-') : (isText ? L(text) : text));
+      const td = h('td', null, shown);
+      if (ed) makeEditable(td, 'cell', {r: i, c: j});
       const cls = [];
       if (isText) cls.push('txt');
       if (marks[j]) cls.push('mk-' + marks[j]);
@@ -589,6 +816,7 @@ function partColors(sections) {
 }
 /* the legend entry for a colour: the month's name, or the part's own label */
 function partName(colors, key) {
+  if (colors.legend && colors.legend[key]) return L(colors.legend[key]);  // wording set on the page
   const m = partMonth(key);
   return isNaN(m) ? L(colors.names[key]) : new Date(2000, m - 1, 1).toLocaleDateString(locale(), {month: 'short'});
 }
@@ -659,11 +887,19 @@ function sideWidth(bar) {
   const widest = Math.max.apply(null, lines.map(textWidth).concat([0]));
   return Math.max(G.SIDE, Math.min(G.SIDE_MAX, Math.ceil(widest) + 30));
 }
+/* editing the budget charts happens on the chart itself (renderBudgetEditor): every actual bar
+   then gets room beside it for its parts, one row of boxes each */
+const CE = {SIDE: 184, ROW: 27};
+function chartEditing() { return state.editKind === 'budget' && !!state.draft; }
+function sideFor(bar, colors) {
+  if (chartEditing() && bar.kind === 'actual') return CE.SIDE;
+  return !colors.plain && (bar.segments || []).length > 1 ? sideWidth(bar) : 0;
+}
 function chartFixed(chart, colors) {
   let w = 2 * G.PAD;
   chart.bars.forEach((bar, i) => {
     if (startsGroup(bar, chart.bars[i - 1])) w += G.GAP;
-    if (!colors.plain && (bar.segments || []).length > 1) w += sideWidth(bar);
+    w += sideFor(bar, colors);
   });
   return w;
 }
@@ -682,11 +918,16 @@ function sectionMetrics(section, colors) {
 function drawChart(chart, max, colors, slot) {
   const compact = slot < G.COMPACT;
   const BAR = Math.round(Math.max(18, Math.min(40, slot * 0.42)));
-  const PLOT = slot >= 80 ? 270 : (compact ? 230 : 250), TOP = 30, BOTTOM = 46;
+  const edit = chartEditing();
+  let PLOT = slot >= 80 ? 270 : (compact ? 230 : 250);
+  const TOP = edit ? 40 : 30, BOTTOM = 46;
+  // in editing mode the tallest stack of part boxes (and its + button) has to fit beside its bar
+  if (edit) PLOT = Math.max(PLOT, ...chart.bars.map((b) => (b.kind === 'actual' ? ((b.segments || []).length + 1) * CE.ROW + 10 : 0)));
+  const ov = [];   // editing mode: the boxes laid over the chart, at the places of its numbers
   let x = G.PAD;
   const colsLayout = chart.bars.map((bar, i) => {
     if (startsGroup(bar, chart.bars[i - 1])) x += G.GAP;
-    const side = !colors.plain && (bar.segments || []).length > 1 ? sideWidth(bar) : 0;
+    const side = sideFor(bar, colors);
     const col = {bar, x, cx: x + slot / 2};
     x += slot + side;
     return col;
@@ -709,11 +950,13 @@ function drawChart(chart, max, colors, slot) {
         // a 2px gap in the surface colour separates the parts; no outline
         const gap = isTop ? 0 : Math.min(2, sh / 2);
         const y = y0 - sh + gap, hh = Math.max(0.5, sh - gap);
-        if (isTop) g.appendChild(s('path', {class: 'bar', d: roundedTop(bx, y, BAR, hh, 4), fill: colors.map[partKey(sg.label)]}));
-        else g.appendChild(s('rect', {class: 'bar', x: bx, y, width: BAR, height: hh, fill: colors.map[partKey(sg.label)]}));
+        const shape = isTop ? s('path', {class: 'bar', d: roundedTop(bx, y, BAR, hh, 4), fill: colors.map[partKey(sg.label)]})
+          : s('rect', {class: 'bar', x: bx, y, width: BAR, height: hh, fill: colors.map[partKey(sg.label)]});
+        if (edit) shape.setAttribute('data-ce', bar._id + ':p' + i + ':a');   // a click on the part goes to its amount
+        g.appendChild(shape);
         y0 -= sh;
       });
-      if (segs.length > 1) {
+      if (segs.length > 1 && !edit) {
         // the breakdown is listed beside the bar: latest on top, as on the slide
         segs.forEach((sg, i) => {
           const ly = base - 8 - i * 17, lx = col.cx + BAR / 2 + 10;
@@ -722,16 +965,23 @@ function drawChart(chart, max, colors, slot) {
         });
       }
     } else if (hgt > 0) {
-      g.appendChild(s('path', {class: 'bar', d: roundedTop(bx, top, BAR, hgt, 4), fill: bar.kind === 'budget' ? C_BUDGET : C_ACTUAL}));
+      const shape = s('path', {class: 'bar', d: roundedTop(bx, top, BAR, hgt, 4), fill: bar.kind === 'budget' ? C_BUDGET : C_ACTUAL});
+      if (edit) shape.setAttribute('data-ce', bar._id + ':t');
+      g.appendChild(shape);
     }
-    g.appendChild(s('text', {class: 'v', x: col.cx, y: top - 8, 'text-anchor': 'middle'}, V(bar)));
+    // the amount over the bar; while editing, a bar without parts takes its total in a box there
+    if (edit && !segs.length) {
+      const w = Math.max(58, Math.min(slot - 4, 96));
+      ov.push(cePlace(ceAmount(bar._id + ':t', bar.value, bar.unit, (txt) => ceTotal(bar, txt, bar._id + ':t'), 'tot'), col.cx - w / 2, top - 32, w));
+    } else g.appendChild(s('text', {class: 'v', x: col.cx, y: top - 8, 'text-anchor': 'middle'}, V(bar)));
+    if (edit && bar.kind === 'actual') ceParts(ov, bar, colors, col.cx + BAR / 2 + 8, base);
     const shown = L(bar.label) || ''; const words = bar.group ? [shown] : shown.split(/\s+/).filter(Boolean).slice(0, 2);
     words.forEach((wd, i) => g.appendChild(s('text', {class: 'xl', x: col.cx, y: base + 17 + i * 15, 'text-anchor': 'middle'}, wd)));
     const hit = s('rect', {class: 'hit', x: col.x, y: 4, width: slot, height: base - 4, tabindex: 0, role: 'img',
       'aria-label': [L(chart.title), L(bar.group), L(bar.label), V(bar)].filter(Boolean).join(' ') + (segs.length ? ' (' + segs.map((sg) => (L(sg.label) + ' ' + PV(sg, bar)).trim()).join(', ') + ')' : '')});
     ['pointerenter', 'pointermove', 'focus'].forEach((evn) => hit.addEventListener(evn, (ev) => showTip(ev, bar, chart.title, colors)));
     ['pointerleave', 'blur'].forEach((evn) => hit.addEventListener(evn, hideTip));
-    g.appendChild(hit);
+    if (!edit) g.appendChild(hit);   // no tooltips while editing: the bars take clicks instead
     svg.appendChild(g);
   });
   // one label under each run of bars that share a group
@@ -745,7 +995,17 @@ function drawChart(chart, max, colors, slot) {
   const fig = h('figure', 'ff-chart');
   fig.style.width = W + 'px';   // a long (translated) title wraps instead of widening the chart
   fig.appendChild(h('figcaption', null, L(chart.title) || ''));
-  fig.appendChild(svg);
+  if (edit) {
+    const holder = h('div', 'ff-ce-wrap'); holder.style.width = W + 'px'; holder.style.height = H + 'px';
+    holder.appendChild(svg);
+    ov.forEach((el) => holder.appendChild(el));
+    holder.addEventListener('click', (ev) => {
+      const id = ev.target.getAttribute && ev.target.getAttribute('data-ce');
+      const box = id && holder.querySelector('[data-ceid="' + id + '"]');
+      if (box) { box.focus(); box.select && box.select(); }
+    });
+    fig.appendChild(holder);
+  } else fig.appendChild(svg);
   return fig;
 }
 
@@ -764,14 +1024,22 @@ function watchWidth(el, fn) {
 
 function renderBudget(body, doc) {
   const colors = partColors(doc.sections || []);
+  colors.legend = doc.legend || {};
   const legend = h('div', 'ff-legend top');
-  const item = (color, label) => { const sp = h('span'); const i = h('i'); i.style.background = color; sp.appendChild(i); sp.appendChild(document.createTextNode(label)); return sp; };
-  legend.appendChild(item(C_BUDGET, t('budget')));
-  legend.appendChild(item(C_ACTUAL, t('actual')));
+  // while editing, each legend entry is a box: its wording can be typed over (empty: the default)
+  const item = (color, label, key, fallback) => {
+    const sp = h('span'); const i = h('i'); i.style.background = color; sp.appendChild(i);
+    if (chartEditing() && key !== undefined) sp.appendChild(ceLegendBox(key, fallback));
+    else sp.appendChild(document.createTextNode(label));
+    return sp;
+  };
+  const plainNames = Object.assign({}, colors, {legend: {}});
+  legend.appendChild(item(C_BUDGET, colors.legend._budget ? L(colors.legend._budget) : t('budget'), '_budget', t('budget')));
+  legend.appendChild(item(C_ACTUAL, colors.legend._actual ? L(colors.legend._actual) : t('actual'), '_actual', t('actual')));
   if (colors.keys.length) {
     const sep = h('span', 'sep'); sep.title = t('parts'); sep.setAttribute('role', 'separator'); sep.setAttribute('aria-label', t('parts'));
     legend.appendChild(sep);
-    colors.keys.forEach((k) => legend.appendChild(item(colors.map[k], partName(colors, k))));
+    colors.keys.forEach((k) => legend.appendChild(item(colors.map[k], partName(colors, k), k, partName(plainNames, k) || k)));
   }
   body.appendChild(legend);
   const sections = (doc.sections || []).map((section) => {
@@ -857,6 +1125,221 @@ function renderBudget(body, doc) {
   };
   layout();
   watchWidth(grid, layout);
+}
+
+/* ---------------------------------------------------------------- editing the budget charts */
+/* An amount typed in the editor, in the bar's own unit. "110" is taken in that unit; a suffix says
+   otherwise: 110万, 1.1M (million), 2亿, 500k. Returns null when it is not a number. */
+const UNIT_SIZE = {'': 1, k: 1e3, K: 1e3, '千': 1e3, '万': 1e4, m: 1e6, M: 1e6, '百万': 1e6, mn: 1e6, bn: 1e9, '亿': 1e8};
+function parseAmount(text, unit) {
+  const m = /^([+-]?(?:\d+(?:\.\d*)?|\.\d+))\s*(k|K|千|万|m|M|mn|百万|bn|亿)?$/.exec(String(text || '').replace(/[,，\s]/g, '').replace(/^US\$|^\$/, ''));
+  if (!m) return null;
+  const base = UNIT_SIZE[unit || ''] || 1;
+  const v = Number(m[1]) * (UNIT_SIZE[m[2] || unit || ''] || 1) / base;
+  return Math.round(v * 100) / 100;
+}
+function amountText(v, unit) { return v.toLocaleString('en-US', {maximumFractionDigits: 2}) + (unit || ''); }
+/* the amount in millions, beside the box, when the unit is not millions already */
+function millionsHint(v, unit) {
+  const base = UNIT_SIZE[unit || ''];
+  if (typeof v !== 'number' || !base || base === 1e6) return '';
+  return '= ' + (v * base / 1e6).toLocaleString('en-US', {maximumFractionDigits: 2}) + 'M';
+}
+/* what is sent to the server (set_budget in extract_factors.py): every bar's total and parts */
+function budgetPayload(doc) {
+  return (doc.sections || []).map((sec) => ({blocks: sec.blocks.map((bl) => ({charts: bl.charts.map((ch) => ({bars: ch.bars.map((bar) => ({
+    value: bar.value, segments: (bar.segments || []).map((sg) => ({label: sg.label || '', value: sg.value, derived: !!sg.derived})),
+  }))}))}))}));
+}
+function budgetChanges() {
+  const d = state.draft, o = state.docs.budget;
+  if (!d || !o) return 0;
+  const a = budgetPayload(d), b = budgetPayload(o);
+  let n = 0;
+  a.forEach((sec, i) => sec.blocks.forEach((bl, j) => bl.charts.forEach((ch, k) => ch.bars.forEach((bar, l) => {
+    if (JSON.stringify(bar) !== JSON.stringify(b[i].blocks[j].charts[k].bars[l])) n++;
+  }))));
+  const la = d.legend || {}, lb = o.legend || {};
+  Object.keys(Object.assign({}, la, lb)).forEach((k) => { if ((la[k] || '') !== (lb[k] || '')) n++; });
+  return n;
+}
+/* a bar's parts changed: it is now as tall as its parts together */
+function sumParts(bar) {
+  const segs = bar.segments || [];
+  if (!segs.length) return;
+  bar.value = Math.round(segs.reduce((a, sg) => a + (typeof sg.value === 'number' ? sg.value : 0), 0) * 100) / 100;
+  bar.text = amountText(bar.value, bar.unit);
+}
+/* the label a new part starts with: the month before the bar's earliest month, else the report's month */
+function newPartLabel(bar) {
+  const months = (bar.segments || []).map((sg) => partMonth(partKey(sg.label))).filter((m) => !isNaN(m));
+  const report = Number((state.ym || '').slice(5)) || 1;
+  const m = months.length ? Math.min.apply(null, months) - 1 : report;
+  return (m >= 1 ? m : 12) + '月';
+}
+/* Editing mode of the budget charts: the charts are drawn from the draft with boxes laid over
+   their numbers (drawChart, renderBudget). Every change updates the draft and draws the charts
+   again; the box being typed in keeps its focus and caret, and what was typed is kept as typed
+   (state.ceRaw) so "1.1M" is not rewritten to "110" under the cursor. */
+function renderBudgetEditor(body, kind) {
+  watchWidth(null);
+  const months = h('datalist'); months.id = 'ffBeMonths';
+  for (let m = 1; m <= 12; m++) { const o = h('option'); o.value = m + '月'; months.appendChild(o); }
+  body.appendChild(months);
+  const box = h('div', 'ff-ce'); body.appendChild(box);
+  state.ceBox = box; state.ceRaw = {};
+  ceRedraw();
+}
+/* every bar of the draft gets a lasting id for its boxes (not saved: not enumerable) */
+function ceTag() {
+  (state.draft.sections || []).forEach((sec, i) => sec.blocks.forEach((bl, j) => bl.charts.forEach((ch, k) => ch.bars.forEach((bar, l) => {
+    if (!bar._id) Object.defineProperty(bar, '_id', {value: 'b' + i + '_' + j + '_' + k + '_' + l});
+  }))));
+}
+function ceRedraw(focusId) {
+  const box = state.ceBox;
+  if (!box || !state.draft || !box.isConnected) return;
+  const a = document.activeElement, id = focusId || (a && a.dataset ? a.dataset.ceid : null);
+  let s0 = null, s1 = null;
+  if (!focusId && a && a.dataset && a.dataset.ceid) { try { s0 = a.selectionStart; s1 = a.selectionEnd; } catch (e) {} }
+  box.style.minHeight = box.offsetHeight + 'px';   // no jump of the page while it is drawn again
+  box.textContent = '';
+  ceTag();
+  renderBudget(box, state.draft);
+  box.style.minHeight = '';
+  if (id) {
+    const n = box.querySelector('[data-ceid="' + id + '"]');
+    if (n) {
+      n.focus({preventScroll: true});
+      try { if (s0 !== null) n.setSelectionRange(s0, s1); else if (focusId) n.select(); } catch (e) {}
+    }
+  }
+  paintEditState('budget');
+}
+function cePlace(el, x, y, w) {
+  el.classList.add('ff-ce-o');
+  el.style.left = Math.round(x) + 'px'; el.style.top = Math.round(y) + 'px';
+  if (w) el.style.width = Math.round(w) + 'px';
+  return el;
+}
+/* a box for an amount: shows what was typed, else the saved amount; red when it is not a number */
+function ceAmount(id, value, unit, onText, cls) {
+  const inp = h('input', 'ff-ce-amt' + (cls ? ' ' + cls : '')); inp.type = 'text'; inp.inputMode = 'decimal'; inp.dataset.ceid = id;
+  const raw = state.ceRaw[id];
+  inp.value = raw !== undefined ? raw : (typeof value === 'number' ? String(value) : '');
+  const bad = raw !== undefined && raw.trim() !== '' && parseAmount(raw, unit) === null;
+  inp.classList.toggle('bad', bad);
+  inp.title = bad ? t('be_bad') : ((unit || '') + ' ' + millionsHint(typeof value === 'number' ? value : null, unit)).trim();
+  inp.addEventListener('input', () => onText(inp.value));
+  inp.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' || ev.key === 'Escape') inp.blur(); });
+  return inp;
+}
+/* the parts of an actual bar, beside it from the bottom up as they are stacked, and the + button */
+function ceParts(ov, bar, colors, x, base) {
+  const segs = bar.segments || (bar.segments = []);
+  segs.forEach((sg, i) => {
+    const row = h('div', 'ff-ce-part');
+    const sw = h('i'); sw.style.background = colors.map[partKey(sg.label)] || C_ACTUAL; row.appendChild(sw);
+    const lab = h('input', 'ff-ce-lab'); lab.type = 'text'; lab.value = sg.label || ''; lab.placeholder = t('ce_month');
+    lab.title = t('be_label'); lab.maxLength = 60; lab.setAttribute('list', 'ffBeMonths'); lab.dataset.ceid = bar._id + ':p' + i + ':l';
+    // typing Chinese goes through an input method: draw again only once a character is chosen
+    lab.addEventListener('input', (ev) => { sg.label = lab.value; if (!ev.isComposing) ceRedraw(); });
+    lab.addEventListener('compositionend', () => { sg.label = lab.value; ceRedraw(); });
+    lab.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' || ev.key === 'Escape') lab.blur(); });
+    row.appendChild(lab);
+    const id = bar._id + ':p' + i + ':a';
+    row.appendChild(ceAmount(id, sg.value, bar.unit, (txt) => cePart(bar, sg, txt, id)));
+    const rm = h('button', 'ff-ce-rm', '×'); rm.type = 'button'; rm.title = t('be_remove'); rm.setAttribute('aria-label', t('be_remove'));
+    rm.addEventListener('click', () => ceRemove(bar, i));
+    row.appendChild(rm);
+    ov.push(cePlace(row, x, base - 2 - (i + 1) * CE.ROW, CE.SIDE - 10));
+  });
+  const add = h('button', 'ff-ce-add', segs.length ? t('ce_add') : t('ce_split')); add.type = 'button';
+  add.title = segs.length ? t('be_add') : t('be_split');
+  add.addEventListener('click', () => ceAdd(bar));
+  ov.push(cePlace(add, x, base - 2 - (segs.length + 1) * CE.ROW, null));
+}
+function ceTotal(bar, txt, id) {
+  state.ceRaw[id] = txt;
+  const v = parseAmount(txt, bar.unit);
+  if (v !== null) { bar.value = v; bar.text = amountText(v, bar.unit); }
+  ceRedraw();
+}
+function cePart(bar, sg, txt, id) {
+  state.ceRaw[id] = txt;
+  const v = parseAmount(txt, bar.unit);
+  if (v !== null) { sg.value = v; sg.text = amountText(v, bar.unit); delete sg.derived; sumParts(bar); }
+  ceRedraw();
+}
+function ceRemove(bar, i) {
+  bar.segments.splice(i, 1);
+  if (bar.segments.length) sumParts(bar);   // the last part gone: the bar keeps its amount, now as its total
+  state.ceRaw = {};
+  ceRedraw();
+}
+/* a bar with no parts is split: its whole amount becomes the first part; then each + adds a part
+   for the month before the earliest one, put into the stack in month order (earliest at the bottom) */
+function ceAdd(bar) {
+  const segs = bar.segments || (bar.segments = []);
+  let at;
+  if (!segs.length) { segs.push({label: newPartLabel(bar), value: bar.value, text: amountText(bar.value, bar.unit)}); at = 0; }
+  else {
+    const sg = {label: newPartLabel(bar), value: 0, text: amountText(0, bar.unit)};
+    const m = partMonth(partKey(sg.label));
+    at = isNaN(m) ? segs.length : segs.findIndex((x) => partMonth(partKey(x.label)) > m);
+    if (at < 0) at = segs.length;
+    segs.splice(at, 0, sg);
+    sumParts(bar);
+  }
+  state.ceRaw = {};
+  ceRedraw(bar._id + ':p' + at + ':a');
+}
+function ceLegendBox(key, fallback) {
+  const id = 'lg:' + key, inp = h('input', 'ff-ce-lg'); inp.type = 'text'; inp.dataset.ceid = id; inp.maxLength = 60;
+  const raw = state.ceRaw[id];
+  inp.value = raw !== undefined ? raw : ((state.draft.legend || {})[key] || '');
+  inp.placeholder = fallback;
+  inp.size = Math.max(4, Math.min(18, (inp.value || fallback || '').length + 2));
+  const apply = (redraw) => {
+    state.ceRaw[id] = inp.value;
+    state.draft.legend = Object.assign({}, state.draft.legend || {});
+    if (inp.value.trim()) state.draft.legend[key] = inp.value.trim(); else delete state.draft.legend[key];
+    if (redraw) ceRedraw();
+  };
+  inp.addEventListener('input', (ev) => apply(!ev.isComposing));
+  inp.addEventListener('compositionend', () => apply(true));
+  inp.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' || ev.key === 'Escape') inp.blur(); });
+  return inp;
+}
+async function saveBudget() {
+  const kind = 'budget', ym = state.ym, draft = state.draft;
+  if (!draft || !ym) return;
+  const sections = budgetPayload(draft), legend = draft.legend || {};
+  const DL = window.DataLayer, btn = $('ffEditSave'), st = $('ffEditState');
+  if (btn) btn.disabled = true;
+  if (st) st.textContent = t('edit_saving');
+  try {
+    let pending = false;
+    if (DL && DL.mode === 'static') {
+      // on GitHub Pages the edit is committed as a request that the build workflow applies
+      const request = {sections, legend, requested_at: new Date().toISOString()};
+      await DL.commitFile('factors/incoming/' + kind + '-' + ym + '.edit.json', new TextEncoder().encode(JSON.stringify(request, null, 2) + '\n'), 'factors: edit chart ' + kind + ' ' + ym);
+      state.docs[kind] = JSON.parse(JSON.stringify(draft)); pending = true;
+    } else {
+      const r = await fetch('/api/factors/' + kind + '/' + ym + '/chart', {method: 'PUT', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({sections, legend})});
+      let data = null; try { data = await r.json(); } catch (e) {}
+      if (r.status === 401) { location.href = '/login.html?next=' + encodeURIComponent(location.hash); return; }
+      if (!r.ok) throw new Error((data && (data.error || data.detail)) || (r.status + ' ' + r.statusText));
+      state.docs[kind] = data.doc;
+    }
+    state.editKind = null; state.draft = null;
+    if (kindTab(kind) === state.tab && state.ym === ym) redrawKind(kind);
+    if (pending) toast(t('edit_pending'), DL.actionsUrl ? {text: t('view_actions'), href: DL.actionsUrl()} : null);
+    else toast(t('be_saved'));
+  } catch (e) {
+    if (st) { st.textContent = e.message || String(e); st.className = 'ff-edit-state dirty'; }
+    if (btn) btn.disabled = false;
+  }
 }
 
 /* ---------------------------------------------------------------- upload */
