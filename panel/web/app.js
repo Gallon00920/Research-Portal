@@ -2380,11 +2380,12 @@ async function reSave(){
 /* ---------------------------------------------------------------- adding slides (AID analysis)
    An AID analysis report in portfolio management ends with "添加幻灯片": pictures of slides,
    picked (or dropped) together, are added after the report's last block in file-name order, as
-   pictures of their own. The rest of the report is sent back unchanged and stays exactly as it was
-   (report_edit keeps every block it already had). */
+   pictures of their own, in every language edition of the analysis (the original and its
+   translations), whichever one is open. The rest of each report is sent back unchanged and stays
+   exactly as it was (report_edit keeps every block it already had). */
 function takesSlides(meta){
   return !!meta && spaceOf(meta.sector) === 'portfolio' && sectionOfReport(meta) === 'internal'
-    && !meta.translated_from && !!DL.updateContent;
+    && !!DL.updateContent;
 }
 function slideAdder(){
   const box = el('div', 'slide-add');
@@ -2420,36 +2421,53 @@ async function addSlides(files, box){
   box.classList.add('busy');
   const label = box.querySelector('.slide-add-btn span:last-child');
   label.textContent = t('adding_slides');
-  const added = [], images = {};
   try {
+    // the pictures' sizes, and (GitHub Pages) their bytes, once
+    const pics = [];
     for (const f of files){
       const url = URL.createObjectURL(f);
       const size = await new Promise(res => { const im = new Image(); im.onload = () => res([im.naturalWidth, im.naturalHeight]); im.onerror = () => res([0, 0]); im.src = url; });
       URL.revokeObjectURL(url);
       if (!size[0]) throw new Error(t('re_img_bad') + ': ' + f.name);
-      let name;
-      if (DL.addImage) name = (await DL.addImage(id, f)).name;
-      else {  // GitHub Pages: the picture is committed with the content
+      const p = {f, size};
+      if (!DL.addImage){
         const ext = {'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp'}[f.type] || 'png';
-        name = 'edit_' + Array.from(crypto.getRandomValues(new Uint8Array(5)), x => x.toString(16).padStart(2, '0')).join('') + '.' + ext;
+        p.name = 'edit_' + Array.from(crypto.getRandomValues(new Uint8Array(5)), x => x.toString(16).padStart(2, '0')).join('') + '.' + ext;
         const buf = new Uint8Array(await f.arrayBuffer());
         let bin = ''; for (let k = 0; k < buf.length; k += 0x8000) bin += String.fromCharCode.apply(null, buf.subarray(k, k + 0x8000));
-        images[name] = btoa(bin);
+        p.b64 = btoa(bin);
       }
-      added.push({type: 'image', src: name, caption: '', note: '', width: size[0], height: size[1]});
+      pics.push(p);
     }
-    const payload = {blocks: (content.blocks || []).concat(added), title: meta.title};
-    if (Object.keys(images).length) payload.images = images;
-    const res = await DL.updateContent(id, payload);
+    // the slides go into every language edition of the analysis: the one on screen, its original
+    // and the original's translations (pictures need no translating)
+    const root = meta.translated_from || id;
+    const others = state.reports.filter(r => r.id !== id && (r.id === root || r.translated_from === root)).map(r => r.id);
+    let pending = false;
+    for (const rid of [id].concat(others)){
+      const base = rid === id ? content : (await DL.report(rid)).content;
+      const added = [], images = {};
+      for (const p of pics){
+        let name = p.name;
+        if (DL.addImage) name = (await DL.addImage(rid, p.f)).name;
+        else images[name] = p.b64;
+        added.push({type: 'image', src: name, caption: '', note: '', width: p.size[0], height: p.size[1]});
+      }
+      const title = rid === id ? meta.title : (state.reports.find(r => r.id === rid) || {}).title;
+      const payload = {blocks: (base.blocks || []).concat(added), title};
+      if (Object.keys(images).length) payload.images = images;
+      const res = await DL.updateContent(rid, payload);
+      if (res && res.pending) pending = true;
+      const hit = state.reports.find(r => r.id === rid);
+      if (hit && res && res.meta) Object.assign(hit, res.meta);
+    }
     if (state.reportId !== id) return;
-    if (afterWrite(res)){ renderReport(id); return; }
-    const hit = state.reports.find(r => r.id === id);
-    if (hit && res.meta) Object.assign(hit, res.meta);
-    toast(t('slides_added', {n: added.length}));
+    if (pending){ afterWrite({pending: true}); renderReport(id); return; }
+    toast(t('slides_added', {n: pics.length}));
     await renderReport(id);
     // to the first new slide
-    const figs = document.querySelectorAll('#art > figure, #art figure');
-    const first = figs[figs.length - added.length];
+    const figs = document.querySelectorAll('#art figure');
+    const first = figs[figs.length - pics.length];
     if (first) first.scrollIntoView({block: 'start'});
   } catch (e) {
     handleErr(e);
