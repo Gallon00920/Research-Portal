@@ -416,8 +416,8 @@ function openSector(id, section){
     const has = secs.filter(sec => fundReports(id).some(r => sectionOfReport(r) === sec));
     state.section = secs.includes(section) ? section : (has[0] || secs[0]);
   }
-  // a portfolio fund opens on its quarters (one band per year); a research sector on its latest report
-  if (secs){ renderFundHome(s); return; }
+  // a portfolio fund or a research sector opens on its quarters (one band per year)
+  if (secs || state.space === 'research'){ renderFundHome(s); return; }
   const latest = latestOf(sectorReports(id));
   if (latest){ history.replaceState(null, '', hashReport(latest.id)); renderReport(latest.id, null); return; }
   renderEmpty(s, null);
@@ -427,7 +427,7 @@ function readerChrome(on){
   $('pickers').hidden = !on; $('typeToggle').hidden = !on; $('docLangToggle').hidden = !on;
   $('fundHome').hidden = true;
 }
-/* a fund's page in portfolio management: every quarter it has in this sub-sector as a card, newest
+/* a fund's page in portfolio management (or a research sector's): every quarter it has in this sub-sector as a card, newest
    first, grouped in one band per year (as the funds are grouped by strategy on the dashboard). A
    card opens that quarter's report, in the reader's language and the full edition when there is one. */
 function renderFundHome(s){
@@ -459,15 +459,17 @@ function renderFundHome(s){
     if (i === 0) grid.appendChild(ph);
   });
   home.appendChild(grid);
-  document.title = sectorName(s) + ' — ' + sectionName(state.section) + ' — ' + spaceTitle() + ' | Junson Capital';
+  document.title = [sectorName(s), sections() ? sectionName(state.section) : '', spaceTitle()].filter(Boolean).join(' — ') + ' | Junson Capital';
 }
 function quarterCard(eds){
-  const best = bestEdition(eds, null);
+  // the full report in the page's language, else the best edition there is
+  const best = latestOf(eds.filter(r => r.nature === 'full' && r.language === state.lang)) || bestEdition(eds, null);
   const card = el('button', 'scard qcard'); card.type = 'button';
   const top = el('div', 'sc-top');
   top.appendChild(el('span', 'sc-code', 'Q' + best.quarter));
-  // a fund's own quarterly update is named by its quarter alone; an AID analysis keeps its title
-  const quarterly = best.section === 'quarterly' || sectionOfReport(best) === 'quarterly';
+  // a fund's quarterly update and a research sector's report are named by their quarter alone;
+  // an AID analysis keeps its title
+  const quarterly = spaceOf(best.sector) === 'research' || sectionOfReport(best) === 'quarterly';
   if (!quarterly) top.appendChild(el('span', 'sc-q', best.period));
   card.appendChild(top);
   card.appendChild(el('b', null, quarterly
@@ -2481,7 +2483,7 @@ function wire(){
   // back: a fund's report goes to the fund's page, the fund's page to the dashboard
   $('backBtn').addEventListener('click', () => nav(
     state.space === 'macro' && state.sectorId ? hashSector(state.sectorId)
-    : state.space === 'portfolio' && state.reportId && state.sectorId ? hashSector(state.sectorId, state.section)
+    : (state.space === 'portfolio' || state.space === 'research') && state.reportId && state.sectorId ? hashSector(state.sectorId, state.section)
     : hashDash()));
   $('langToggle').addEventListener('click', () => setLang(state.lang === 'cn' ? 'en' : 'cn'));
   $('logoutBtn').addEventListener('click', async () => { await DL.logout(); if (DL.mode === 'api') location.href = '/login.html?logout=1'; else location.reload(); });
