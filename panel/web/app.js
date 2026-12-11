@@ -416,9 +416,77 @@ function openSector(id, section){
     const has = secs.filter(sec => fundReports(id).some(r => sectionOfReport(r) === sec));
     state.section = secs.includes(section) ? section : (has[0] || secs[0]);
   }
+  // a portfolio fund opens on its quarters (one band per year); a research sector on its latest report
+  if (secs){ renderFundHome(s); return; }
   const latest = latestOf(sectorReports(id));
   if (latest){ history.replaceState(null, '', hashReport(latest.id)); renderReport(latest.id, null); return; }
   renderEmpty(s, null);
+}
+/* the header's year / quarter pickers and switches belong to a report; the fund page hides them */
+function readerChrome(on){
+  $('pickers').hidden = !on; $('typeToggle').hidden = !on; $('docLangToggle').hidden = !on;
+  $('fundHome').hidden = true;
+}
+/* a fund's page in portfolio management: every quarter it has in this sub-sector as a card, newest
+   first, grouped in one band per year (as the funds are grouped by strategy on the dashboard). A
+   card opens that quarter's report, in the reader's language and the full edition when there is one. */
+function renderFundHome(s){
+  const list = state.reports.filter(r => r.sector === s.id && inSection(r));
+  if (!list.length){ renderEmpty(s, null); return; }
+  state.sectorId = s.id; state.reportId = null; state.report = null; state.exhibits = [];
+  showView('art');
+  buildNav();
+  buildFundTabs(s);
+  $('crumbPath').textContent = sectorName(s);
+  readerChrome(false);
+  $('titleRow').hidden = true; $('toolbar').hidden = true; $('docGrid').hidden = true; $('emptyReader').hidden = true;
+  const home = $('fundHome'); home.hidden = false; home.innerHTML = '';
+  const byQ = new Map();
+  list.forEach(r => { const k = r.year * 10 + r.quarter; if (!byQ.has(k)) byQ.set(k, []); byQ.get(k).push(r); });
+  const grid = el('div', 'sector-cards fh-grid');
+  // the upload card closes the newest year's band, where the next quarter will go
+  const ph = el('button', 'scard ph'); ph.type = 'button';
+  ph.appendChild(el('div', 'plus', '+'));
+  ph.appendChild(el('b', null, t('upload_report')));
+  ph.addEventListener('click', () => openUpload(s.id));
+  Array.from(new Set(list.map(r => r.year))).sort((a, b) => b - a).forEach((y, i) => {
+    const qs = Array.from(byQ.keys()).filter(k => Math.floor(k / 10) === y).sort((a, b) => b - a);
+    const head = el('div', 'cat-head');
+    head.appendChild(el('b', null, String(y)));
+    head.appendChild(el('span', 'cat-n', t('n_quarters', {n: qs.length})));
+    grid.appendChild(head);
+    qs.forEach(k => grid.appendChild(quarterCard(byQ.get(k))));
+    if (i === 0) grid.appendChild(ph);
+  });
+  home.appendChild(grid);
+  document.title = sectorName(s) + ' — ' + sectionName(state.section) + ' — ' + spaceTitle() + ' | Junson Capital';
+}
+function quarterCard(eds){
+  const best = bestEdition(eds, null);
+  const card = el('button', 'scard qcard'); card.type = 'button';
+  const top = el('div', 'sc-top');
+  top.appendChild(el('span', 'sc-code', 'Q' + best.quarter));
+  // a fund's own quarterly update is named by its quarter alone; an AID analysis keeps its title
+  const quarterly = best.section === 'quarterly' || sectionOfReport(best) === 'quarterly';
+  if (!quarterly) top.appendChild(el('span', 'sc-q', best.period));
+  card.appendChild(top);
+  card.appendChild(el('b', null, quarterly
+    ? (state.lang === 'cn' ? best.year + ' 年第 ' + best.quarter + ' 季度' : 'Q' + best.quarter + ' ' + best.year)
+    : best.title));
+  const newest = eds.slice().sort(byUploaded)[0];
+  const pages = best.stats && best.stats.pages;
+  card.appendChild(el('span', 'sc-cov', [t('uploaded') + ' ' + fmtDate(newest.uploaded_at), pages ? t('n_pages', {n: pages}) : ''].filter(Boolean).join(' · ')));
+  const bd = el('div', 'sc-badges');
+  if (eds.some(r => r.nature === 'full')) bd.appendChild(el('span', 'bdg', t('full')));
+  if (eds.some(r => r.nature === 'summary')) bd.appendChild(el('span', 'bdg', t('summary')));
+  if (eds.some(r => r.language === 'en')) bd.appendChild(el('span', 'bdg', 'EN'));
+  if (eds.some(r => r.language === 'cn')) bd.appendChild(el('span', 'bdg', '中文'));
+  card.appendChild(bd);
+  const foot = el('div', 'sc-foot');
+  foot.appendChild(el('span', 'sc-go', t('open_report') + ' ›'));
+  card.appendChild(foot);
+  card.addEventListener('click', () => nav(hashReport(best.id)));
+  return card;
 }
 /* a fund's page (portfolio management): one tab per sub-sector, with the number of quarters it
    holds; a tab opens the fund's newest report there, or the empty reader with its upload button */
@@ -430,7 +498,7 @@ function buildFundTabs(s){
     const n = new Set(state.reports.filter(r => r.sector === s.id && sectionOfReport(r) === sec).map(r => r.year + '-' + r.quarter)).size;
     const b = el('button', sec === state.section ? 'on' : '', sectionName(sec)); b.type = 'button';
     if (n) b.appendChild(el('span', 'cnt', String(n)));
-    b.addEventListener('click', () => { if (sec !== state.section) nav(hashSector(s.id, sec)); });
+    b.addEventListener('click', () => { if (sec !== state.section || state.reportId) nav(hashSector(s.id, sec)); });
     tabs.appendChild(b);
   });
 }
@@ -440,6 +508,7 @@ function renderEmpty(s, period){
   buildNav();
   buildFundTabs(s);
   $('crumbPath').textContent = sectorName(s);
+  readerChrome(true);
   buildPickers(s, null);
   buildSegs(null, s);
   $('titleRow').hidden = true; $('toolbar').hidden = true; $('docGrid').hidden = true;
@@ -475,6 +544,7 @@ async function renderReport(id, anchor){
   buildNav();
   const s = sectorById(meta.sector) || {id: meta.sector, name_en: meta.sector};
   buildFundTabs(s);
+  readerChrome(true);
   $('titleRow').hidden = false; $('toolbar').hidden = false; $('docGrid').hidden = false; $('emptyReader').hidden = true;
 
   // crumbs + pickers
@@ -1931,7 +2001,21 @@ async function route(){
       if (state.view === 'art' && state.reportId === h.id && h.anchor){ const n = document.getElementById(h.anchor); if (n) n.scrollIntoView(); return; }
       await renderReport(h.id, h.anchor);
     }
+    playEnter();
   } catch (e) { toast(e.message); console.error(e); }
+}
+/* every click that changes the page plays a short entrance: the new content fades up, and a page
+   of cards (the dashboard, a fund's quarters) comes in card by card. The header and the tabs stay
+   still. (Nothing moves when the system asks for reduced motion.) */
+function playEnter(){
+  const nodes = state.view === 'dash' ? [$('sectorCards'), $('exitedCards'), $('dashRecent')]
+    : state.view === 'art' ? [$('titleRow'), $('docGrid'), $('emptyReader'), $('fundHome').querySelector('.sector-cards')]
+    : [];
+  nodes.forEach(n => {
+    if (!n || n.hidden || n.closest('[hidden]')) return;
+    if (n.classList.contains('sector-cards')) Array.from(n.children).forEach((c, i) => c.style.setProperty('--i', Math.min(i, 14)));
+    n.classList.remove('enter'); void n.offsetWidth; n.classList.add('enter');
+  });
 }
 
 /* ---------------------------------------------------------------- editing a report in place
@@ -2376,7 +2460,11 @@ async function addSlides(files, box){
 /* ---------------------------------------------------------------- wire up */
 function wire(){
   $('brandBtn').addEventListener('click', () => nav('#/'));
-  $('backBtn').addEventListener('click', () => nav(state.space === 'macro' && state.sectorId ? hashSector(state.sectorId) : hashDash()));
+  // back: a fund's report goes to the fund's page, the fund's page to the dashboard
+  $('backBtn').addEventListener('click', () => nav(
+    state.space === 'macro' && state.sectorId ? hashSector(state.sectorId)
+    : state.space === 'portfolio' && state.reportId && state.sectorId ? hashSector(state.sectorId, state.section)
+    : hashDash()));
   $('langToggle').addEventListener('click', () => setLang(state.lang === 'cn' ? 'en' : 'cn'));
   $('logoutBtn').addEventListener('click', async () => { await DL.logout(); if (DL.mode === 'api') location.href = '/login.html?logout=1'; else location.reload(); });
   $('q').addEventListener('input', doSearch);
