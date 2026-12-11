@@ -526,7 +526,7 @@ async function renderReport(id, anchor){
     return;
   }
   renderBlocks(content.blocks, art);
-  renderExhibitIndex(content, art);
+  if (takesSlides(meta)) art.appendChild(slideAdder());
   buildRail(content.blocks);
   buildSideExhibits(content);
   $('exBtnLabel').textContent = t('exhibits') + (state.exhibits.length ? ' (' + state.exhibits.length + ')' : '');
@@ -741,35 +741,6 @@ function renderTable(b){
   return frag;
 }
 function exhibitIndexOf(e){ return state.exhibits.findIndex(x => x.block.exhibit === e.n); }
-function renderExhibitIndex(content, target){
-  const exs = content.exhibits || [];
-  if (!exs.length) return;
-  const sec = el('section', 'exindex'); sec.id = 'exhibit-index';
-  sec.appendChild(el('h2', null, t('exhibit_index')));
-  sec.appendChild(el('p', 'sub', t('exhibit_index_sub') + ' · ' + exs.length));
-  const grid = el('div', 'ex-grid');
-  exs.forEach(e => {
-    const item = el('div', 'ex-item');
-    if (e.src){
-      const im = document.createElement('img'); im.className = 'thumb'; im.loading = 'lazy'; im.src = imgUrl(e.src); im.alt = e.caption;
-      im.style.cursor = 'zoom-in';
-      im.addEventListener('click', () => openLb(exhibitIndexOf(e)));
-      item.appendChild(im);
-    } else item.appendChild(el('div', 'thumb tbl', '▦'));
-    const d = el('div');
-    d.appendChild(el('b', null, indexLabel(e) + ' · '));
-    d.appendChild(document.createTextNode(e.caption || '—'));
-    item.appendChild(d);
-    const links = el('div', 'ex-links');
-    const a = el('a', null, t('view_in_text') + ' ↑'); a.href = '#' + e.anchor;
-    a.addEventListener('click', ev => { ev.preventDefault(); const n = document.getElementById(e.anchor); if (n) n.scrollIntoView({block:'center'}); });
-    links.appendChild(a);
-    item.appendChild(links);
-    grid.appendChild(item);
-  });
-  sec.appendChild(grid);
-  target.appendChild(sec);
-}
 function flattenHeadings(blocks, out){
   blocks.forEach(b => {
     if (b.type === 'heading') out.push(b);
@@ -793,13 +764,8 @@ function buildRail(blocks){
     });
     tree.appendChild(a);
   });
-  if (state.exhibits.length){
-    const a = el('a', 'l1', t('exhibit_index') + ' (' + state.exhibits.length + ')');
-    a.href = '#exhibit-index'; a.dataset.anchor = 'exhibit-index';
-    a.addEventListener('click', ev => { ev.preventDefault(); const n = $('exhibit-index'); if (n) n.scrollIntoView(); });
-    tree.appendChild(a);
-  }
-  if (!hn && !state.exhibits.length) tree.appendChild(el('div', 'nores', '—'));
+  // (the exhibits are listed on the right, 图表索引; the report itself no longer ends with an index)
+  if (!hn) tree.appendChild(el('div', 'nores', '—'));
 }
 function buildSideExhibits(content){
   const se = $('sideExhibits'); se.innerHTML = '';
@@ -831,7 +797,7 @@ function startSpy(){
       }
     });
   }, {rootMargin: '-15% 0px -70% 0px'});
-  document.querySelectorAll('#art h2, #art h3, #art h4, #art section.exindex').forEach(h => { if (h.id) spy.observe(h); });
+  document.querySelectorAll('#art h2, #art h3, #art h4').forEach(h => { if (h.id) spy.observe(h); });
 }
 
 /* ---------------------------------------------------------------- the PDF itself
@@ -941,61 +907,156 @@ function pvSetZoom(z){
   pvGo(keep);
   PV.pages.forEach(p => { if (p.near) pvDraw(p); });
 }
-/* the report's headings at the pages they are on, in order; a heading found nowhere is left out */
+/* ------- the contents of a PDF, read from the PDF itself
+   Each page's title is the large text at its top (a slide's title, a letter's section head), or
+   on a section-divider page its one big line; lines printed on many pages (a running header, the
+   fund's name, a footer) never count. Pages that carry no such title (the body of a letter) get
+   the headings the upload's text extraction found on them (it saw bold type, PDF.js does not). */
 const pvNorm = s => String(s || '').toLowerCase().replace(/[^0-9a-z㐀-鿿]+/g, '');
-async function pvRail(blocks){
+/* a page's lines of text, top to bottom: {text, size, top, bottom} in page units */
+async function pvLines(page){
+  const vp = page.getViewport({scale: 1});
+  const tc = await page.getTextContent();
+  const U = PV.lib.Util;
+  const items = [];
+  tc.items.forEach(it => {
+    if (!it.str || !it.str.trim()) return;
+    const m = U.transform(vp.transform, it.transform);
+    const size = Math.hypot(m[2], m[3]);
+    if (!(size > 1)) return;
+    items.push({str: it.str, size, base: m[5], x: m[4], w: it.width || it.str.length * size * 0.5});
+  });
+  items.sort((a, b) => (a.base - b.base) || (a.x - b.x));
+  const lines = [];
+  items.forEach(it => {
+    const L = lines.find(L => Math.abs(L.base - it.base) < 0.5 * it.size && Math.abs(L.size - it.size) <= 0.12 * it.size);
+    if (L) L.parts.push(it); else lines.push({base: it.base, size: it.size, parts: [it]});
+  });
+  return {H: vp.height, lines: lines.map(L => {
+    L.parts.sort((a, b) => a.x - b.x);
+    // letter-spaced type ("I N V E S T M E N T  S U M M A R Y", one letter a piece): letters closed
+    // up, a space only where the gap is clearly wider than between letters
+    const solo = L.parts.filter(p => p.str.trim().length === 1).length;
+    const spaced = L.parts.length >= 6 && solo >= L.parts.length * 0.8;
+    const gaps = spaced ? L.parts.slice(1).map((p, k) => p.x - (L.parts[k].x + L.parts[k].w)).sort((a, b) => a - b) : [];
+    const wordGap = spaced ? gaps[Math.floor(gaps.length / 2)] * 1.8 + L.size * 0.05 : 0.15 * L.size;
+    let text = '', end = null; const cols = [];
+    L.parts.forEach(p => {
+      const gap = end === null ? 0 : p.x - end;
+      // (a piece that is one letter-spaced word, "I N V E S T M E N T", is closed up as well)
+      const str = spaced ? p.str.trim() : (/^(?:\S\s){2,}\S$/.test(p.str.trim()) ? p.str.replace(/\s+/g, '') : p.str);
+      if (end !== null && gap > 3 * L.size && !spaced){ cols.push(text); text = ''; }       // another column
+      else if (end !== null && gap > wordGap && !/\s$/.test(text) && !/^\s/.test(str)) text += ' ';
+      text += str; end = p.x + p.w;
+    });
+    cols.push(text);
+    const clean = c => c.replace(/\s+/g, ' ').trim();
+    const uniq = [...new Set(cols.map(clean).filter(Boolean))];
+    return {text: uniq.join(' · '), size: L.size, top: L.base - L.size, bottom: L.base + L.size * 0.25, left: L.parts[0].x};
+  }).filter(L => L.text).sort((a, b) => a.top - b.top)};
+}
+function pvTitles(pages){
+  const n = pages.length;
+  const count = {};
+  pages.forEach(pg => new Set(pg.lines.map(L => pvNorm(L.text))).forEach(k => { count[k] = (count[k] || 0) + 1; }));
+  const running = k => count[k] >= 3 && count[k] >= n / 3;
+  // a title has words: not a figure ("$12.9 billion") nor a number with a word or two after it
+  const wordy = s => /[A-Za-z㐀-鿿]{2}/.test(s) && !/^[\d\s.,/%$()\-–—:]+$/.test(s)
+    && !(/^[\d$€£¥%.,+\-–~]/.test(s) && s.split(/\s+/).length < 3);
+  // a title running over more lines: the same size, lined up under it (other text may sit beside)
+  const join = (lines, first) => {
+    const out = [first]; let last = first;
+    for (const L of lines){
+      if (L === first || L.top <= last.top) continue;
+      if (L.top - last.bottom > first.size * 0.9) break;
+      if (Math.abs(L.size - first.size) > 0.08 * first.size || Math.abs(L.left - first.left) > first.size * 3) continue;
+      const text = out.map(x => x.text).join(' ') + ' ' + L.text;
+      if (text.length > 110) break;
+      out.push(L); last = L;
+    }
+    return out.map(L => L.text).join(' ');
+  };
+  return pages.map((pg, i) => {
+    const lines = pg.lines.filter(L => !running(pvNorm(L.text)) && wordy(L.text) && L.text.length >= 3 && L.text.length <= 140);
+    if (!lines.length) return null;
+    const sizes = pg.lines.filter(L => L.text.length > 20).map(L => L.size);
+    const body = (sizes.length ? sizes : pg.lines.map(L => L.size)).sort((a, b) => a - b);
+    const med = body[Math.floor(body.length / 2)] || 10;
+    // a section-divider page: a few lines, one of them big
+    if (lines.length <= 5){
+      const big = Math.max(...lines.map(L => L.size));
+      if (big >= 16) return join(lines, lines.find(L => L.size === big));
+    }
+    const top = lines.filter(L => L.top < pg.H * (i === 0 ? 0.75 : 0.33));
+    if (!top.length) return null;
+    const big = Math.max(...top.map(L => L.size));
+    if (big < med * 1.15) return null;
+    return join(lines, top.find(L => L.size >= big * 0.92));
+  });
+}
+/* a title as printed, less a trailing colon or footnote mark ("Performance7:", "($ in millions)10") */
+const pvTidy = s => String(s).replace(/\s*:\s*$/, '').replace(/(?<=[a-z]{3}|\))\d{1,2}$/, '').trim();
+async function pvRail(blocks, meta){
   const gen = PV.gen;
-  const texts = [];
+  const pages = [], texts = [];
   for (const p of PV.pages){
     try {
       const page = await PV.doc.getPage(p.n);
-      const tc = await page.getTextContent();
+      const pg = await pvLines(page);
       if (gen !== PV.gen) return;
-      texts.push(pvNorm(tc.items.map(i => i.str).join('')));
-    } catch (e) { texts.push(''); }
+      pages.push(pg); texts.push(pvNorm(pg.lines.map(L => L.text).join('')));
+    } catch (e) { pages.push({H: 1, lines: []}); texts.push(''); }
   }
+  const titles = pvTitles(pages);
+  // the cover goes by the report's own name (a cover's big type is often a logo or a notice)
+  const name = meta && String(meta.title || '').trim();
+  if (name && name.length >= 4 && !/^source$|\.(pdf|docx?)$/i.test(name)) titles[0] = name;
+  // the entries: each page's title (a page continuing the one before, "(cont.)", adds nothing)
+  const entries = [];
+  const base = s => pvNorm(String(s).replace(/\(\s*(cont\s*(inued|'d)?\.?)\s*\)\s*$/i, '').replace(/\band\b/gi, ''));
+  let prev = '';
+  titles.forEach((tt, i) => {
+    if (!tt) return;
+    const k = base(tt);
+    if (k && k !== prev) entries.push({page: i + 1, text: pvTidy(tt), level: 1});
+    prev = k;
+  });
+  // a page without a title of its own (the body of a letter) gets the first heading the text
+  // extraction found on it: not a label repeated through the report ("Deal Merits:"), and never
+  // on a contents / agenda page (one naming four or more of the headings)
+  const titled = new Set(entries.map(e => e.page));
+  const known = new Set(entries.map(e => base(e.text)));
+  const all = flattenHeadings(blocks, []).map(b => pvNorm(b.text));
+  const heads = flattenHeadings(blocks, []).filter(b => b.level <= 2 && String(b.text || '').length <= 90 && !/^\s*\(/.test(b.text))
+    .map(b => ({text: String(b.text).replace(/(?<=[A-Za-z])\d+(?=:?\s*$)/, '').replace(/\s*:\s*$/, '').trim(), key: pvNorm(b.text)}))
+    .filter(h => h.key.length >= 6 && !known.has(base(h.text)) && all.filter(k => k === h.key).length === 1);
+  const keys = [...heads.map(h => h.key), ...[...known]].filter(k => k.length >= 6);
+  // (a contents page names headings that turn up again on later pages; a letter's page holds its own)
+  const contents = texts.map((tx, i) => keys.filter(k => tx.indexOf(k) >= 0 && texts.slice(i + 1).some(t2 => t2.indexOf(k) >= 0)).length >= 4);
+  let at = 0;
+  heads.forEach(h => {
+    for (let i = at; i < texts.length; i++){
+      if (contents[i] || texts[i].indexOf(h.key) < 0) continue;
+      at = i;
+      if (!titles[i] && !titled.has(i + 1)){ entries.push({page: i + 1, text: pvTidy(h.text), level: 1}); titled.add(i + 1); }
+      return;
+    }
+  });
+  entries.sort((a, b) => a.page - b.page || a.level - b.level);
   const tree = $('railTree'); tree.innerHTML = '';
-  const link = (cls, label, n) => {
-    const a = el('a', cls); a.href = hashReport(state.reportId, 'p-' + n); a.dataset.page = n;
-    if (typeof label === 'string') a.textContent = label; else a.appendChild(label);
+  entries.forEach(e => {
+    const a = el('a', 'l' + e.level + ' pv-h'); a.href = hashReport(state.reportId, 'p-' + e.page); a.dataset.page = e.page;
+    a.appendChild(el('span', 'pv-t', e.text));
+    a.appendChild(el('span', 'pv-pg', String(e.page)));
     a.addEventListener('click', ev => {
       ev.preventDefault();
-      pvGo(n, true);
-      history.replaceState(null, '', hashReport(state.reportId, 'p-' + n));
+      pvGo(e.page, true);
+      history.replaceState(null, '', hashReport(state.reportId, 'p-' + e.page));
       if (window.innerWidth <= 820) $('rail').classList.remove('open');
     });
     tree.appendChild(a);
-  };
-  const heads = flattenHeadings(blocks, []).filter(b => b.level <= 2 && String(b.text || '').length <= 90)   // (a long 'heading' is a sentence the extractor promoted)
-    .map(b => ({b, key: pvNorm(b.text)})).filter(h => h.key.length >= 3);
-  // a page naming many of the headings is the deck's agenda / contents page: a heading goes to the
-  // page it heads (its title near the top), else to any other page with it, the agenda page last
-  const agenda = texts.map(tx => heads.filter(h => tx.indexOf(h.key) >= 0).length >= 4);
-  const tiers = [
-    (tx, k, i) => !agenda[i] && tx.slice(0, 240).indexOf(k) >= 0,
-    (tx, k, i) => !agenda[i] && tx.indexOf(k) >= 0,
-    (tx, k) => tx.indexOf(k) >= 0,
-  ];
-  let at = 0, found = 0, last = '';
-  heads.forEach(({b, key}) => {
-    for (const ok of tiers){
-      for (let i = at; i < texts.length; i++){
-        if (!ok(texts[i], key, i)) continue;
-        at = i;
-        if (last === key + '@' + i) return;   // the same heading again on the same page: once is enough
-        last = key + '@' + i; found++;
-        const lab = document.createDocumentFragment();
-        lab.appendChild(document.createTextNode(b.text));
-        lab.appendChild(el('span', 'pv-pg', String(i + 1)));
-        link('l' + b.level + ' pv-h', lab, i + 1);
-        return;
-      }
-    }
   });
-  if (found < 2){   // nothing useful: the pages themselves
-    tree.innerHTML = '';
-    PV.pages.forEach(p => link('l1', t('pv_page_n', {n: p.n}), p.n));
-  }
+  if (!entries.length) tree.appendChild(el('div', 'nores', '—'));
   PV.cur = 0; pvShowCurrent(); doSearch();
 }
 async function renderPdfReport(meta, content, art, anchor){
@@ -1079,7 +1140,7 @@ async function renderPdfReport(meta, content, art, anchor){
   const m = /^p-(\d+)$/.exec(anchor || '');
   if (m) requestAnimationFrame(() => pvGo(+m[1]));
   pvShowCurrent();
-  pvRail(content.blocks || []);
+  pvRail(content.blocks || [], meta);
 }
 
 /* ---------------------------------------------------------------- search (filters the contents rail) */
@@ -2230,6 +2291,86 @@ async function reSave(){
     toast(t('re_saved'));
     renderReport(state.reportId);
   } catch (e) { handleErr(e); rePaint(); }
+}
+
+/* ---------------------------------------------------------------- adding slides (AID analysis)
+   An AID analysis report in portfolio management ends with "添加幻灯片": pictures of slides,
+   picked (or dropped) together, are added after the report's last block in file-name order, as
+   pictures of their own. The rest of the report is sent back unchanged and stays exactly as it was
+   (report_edit keeps every block it already had). */
+function takesSlides(meta){
+  return !!meta && spaceOf(meta.sector) === 'portfolio' && sectionOfReport(meta) === 'internal'
+    && !meta.translated_from && !!DL.updateContent;
+}
+function slideAdder(){
+  const box = el('div', 'slide-add');
+  const b = el('button', 'btn ghost slide-add-btn'); b.type = 'button';
+  b.appendChild(el('span', 'plus', '＋'));
+  b.appendChild(el('span', null, t('add_slides')));
+  box.appendChild(b);
+  box.appendChild(el('div', 'slide-add-hint', t('add_slides_hint')));
+  const inp = document.createElement('input'); inp.type = 'file'; inp.multiple = true; inp.hidden = true;
+  inp.accept = 'image/png,image/jpeg,image/gif,image/webp';
+  box.appendChild(inp);
+  b.addEventListener('click', () => { if (!box.classList.contains('busy')) inp.click(); });
+  inp.addEventListener('change', () => { const fs = Array.from(inp.files || []); inp.value = ''; if (fs.length) addSlides(fs, box); });
+  // pictures dropped on it work the same
+  box.addEventListener('dragover', ev => { ev.preventDefault(); box.classList.add('over'); });
+  box.addEventListener('dragleave', () => box.classList.remove('over'));
+  box.addEventListener('drop', ev => {
+    ev.preventDefault(); box.classList.remove('over');
+    const fs = Array.from(ev.dataTransfer.files || []).filter(f => /^image\//.test(f.type));
+    if (fs.length && !box.classList.contains('busy')) addSlides(fs, box);
+  });
+  return box;
+}
+async function addSlides(files, box){
+  if (RE.on) return;
+  const id = state.reportId, meta = state.report && state.report.meta, content = state.report && state.report.content;
+  if (!meta || !content) return;
+  files = files.slice().sort((a, b) => a.name.localeCompare(b.name, undefined, {numeric: true}));
+  for (const f of files){
+    if (!/^image\/(png|jpeg|gif|webp)$/.test(f.type)){ toast(t('re_img_bad') + ': ' + f.name); return; }
+    if (f.size > 10 * 1024 * 1024){ toast(t('re_img_big') + ': ' + f.name); return; }
+  }
+  box.classList.add('busy');
+  const label = box.querySelector('.slide-add-btn span:last-child');
+  label.textContent = t('adding_slides');
+  const added = [], images = {};
+  try {
+    for (const f of files){
+      const url = URL.createObjectURL(f);
+      const size = await new Promise(res => { const im = new Image(); im.onload = () => res([im.naturalWidth, im.naturalHeight]); im.onerror = () => res([0, 0]); im.src = url; });
+      URL.revokeObjectURL(url);
+      if (!size[0]) throw new Error(t('re_img_bad') + ': ' + f.name);
+      let name;
+      if (DL.addImage) name = (await DL.addImage(id, f)).name;
+      else {  // GitHub Pages: the picture is committed with the content
+        const ext = {'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp'}[f.type] || 'png';
+        name = 'edit_' + Array.from(crypto.getRandomValues(new Uint8Array(5)), x => x.toString(16).padStart(2, '0')).join('') + '.' + ext;
+        const buf = new Uint8Array(await f.arrayBuffer());
+        let bin = ''; for (let k = 0; k < buf.length; k += 0x8000) bin += String.fromCharCode.apply(null, buf.subarray(k, k + 0x8000));
+        images[name] = btoa(bin);
+      }
+      added.push({type: 'image', src: name, caption: '', note: '', width: size[0], height: size[1]});
+    }
+    const payload = {blocks: (content.blocks || []).concat(added), title: meta.title};
+    if (Object.keys(images).length) payload.images = images;
+    const res = await DL.updateContent(id, payload);
+    if (state.reportId !== id) return;
+    if (afterWrite(res)){ renderReport(id); return; }
+    const hit = state.reports.find(r => r.id === id);
+    if (hit && res.meta) Object.assign(hit, res.meta);
+    toast(t('slides_added', {n: added.length}));
+    await renderReport(id);
+    // to the first new slide
+    const figs = document.querySelectorAll('#art > figure, #art figure');
+    const first = figs[figs.length - added.length];
+    if (first) first.scrollIntoView({block: 'start'});
+  } catch (e) {
+    handleErr(e);
+    box.classList.remove('busy'); label.textContent = t('add_slides');
+  }
 }
 
 /* ---------------------------------------------------------------- wire up */

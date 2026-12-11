@@ -512,3 +512,12 @@ figure.fig.slide img{width:100%; height:auto}
 .rail a.pv-h{display:flex; gap:8px; align-items:baseline}
 .rail a .pv-pg{margin-left:auto; color:var(--muted); font-size:11px; font-weight:400; font-variant-numeric:tabular-nums}
 @media (max-width:820px){ .pv-pages{padding:14px 8px 0} }
+
+/* ───────── AID analysis: adding slides at the end of the report ───────── */
+.slide-add{margin:34px 0 6px; padding:20px; border:2px dashed var(--line); border-radius:6px; text-align:center; background:var(--chip); transition:border-color .15s, background .15s}
+.slide-add.over{border-color:var(--blue-500); background:#EAF2FC}
+.slide-add-btn{display:inline-flex; align-items:center; gap:8px; font-weight:600}
+.slide-add-btn .plus{font-size:16px; line-height:1}
+.slide-add.busy .slide-add-btn{opacity:.6; cursor:progress}
+.slide-add-hint{margin-top:8px; font-size:12px; color:var(--muted)}
+@media print{ .slide-add{display:none} }
