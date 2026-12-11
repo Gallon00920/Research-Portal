@@ -475,6 +475,16 @@ _TR_RUNNING: set[str] = set()
 _TR_TIMERS: dict[str, threading.Timer] = {}
 
 
+def reads_as_pdf(meta: dict[str, Any]) -> bool:
+    """A fund's quarterly update in portfolio management, uploaded as a PDF: the reader shows the
+    PDF's own pages (panel/web/app.js), so it gets no translation (there is no text view to read
+    one in). Its text is still extracted for search and the AI chat."""
+    if (meta.get("source_ext") or "").lower() != ".pdf" or meta.get("section") != "quarterly":
+        return False
+    sector = next((s for s in load_sectors() if s.get("id") == meta.get("sector")), None)
+    return bool(sector) and sector.get("space") == "portfolio"
+
+
 def twins_of(rid: str) -> list[dict[str, Any]]:
     return [m for m in all_meta() if m.get("translated_from") == rid]
 
@@ -505,6 +515,8 @@ def translate_report(rid: str, wait: bool = True) -> dict[str, Any]:
         return {"skipped": "report not found"}
     if meta.get("translated_from"):
         return {"skipped": "this report is itself a translation"}
+    if reads_as_pdf(meta):
+        return {"skipped": "a fund's quarterly update is read as its PDF"}
     if not ai_assist.enabled():
         return {"skipped": "ANTHROPIC_API_KEY is not set on the server"}
     mine = _uploaded_twin(meta)
@@ -954,7 +966,7 @@ def ingest_report(src_path: Path, source_name: str, sector: str, year: int | Non
     saved["replaced"] = remove_duplicates(saved)
     # and the other language follows in the background (unless that edition was uploaded too)
     schedule_translation(rid)
-    saved["translating"] = AUTO_TRANSLATE and ai_assist.enabled() and not _uploaded_twin(saved)
+    saved["translating"] = AUTO_TRANSLATE and ai_assist.enabled() and not _uploaded_twin(saved) and not reads_as_pdf(saved)
     return saved
 
 
@@ -1417,8 +1429,13 @@ def static_file(path: str):
         base = d.resolve()
         f = (base / name).resolve()
         if f.is_file() and f.is_relative_to(base):
-            return FileResponse(f)
+            # the PDF reader's module scripts must be sent as JavaScript (browsers refuse them
+            # otherwise), whatever the server's own list of file types says
+            return FileResponse(f, media_type=STATIC_TYPES.get(f.suffix.lower()))
     raise HTTPException(404, "not found")
+
+
+STATIC_TYPES = {".mjs": "text/javascript", ".js": "text/javascript", ".wasm": "application/wasm", ".bcmap": "application/octet-stream"}
 
 
 if __name__ == "__main__":

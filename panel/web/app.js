@@ -512,8 +512,19 @@ async function renderReport(id, anchor){
   if (meta.subtitle) tr.parentNode.insertBefore(el('div', 'doc-sub', meta.subtitle), tr);
 
   // body
-  const art = $('art'); art.innerHTML = '';
+  const art = $('art'); art.innerHTML = ''; art.classList.remove('pv');
   headingCounter = 0;
+  pdfClose();
+  const asPdf = readsAsPdf(meta);
+  $('exBtn').hidden = asPdf; $('editContentBtn').hidden = asPdf;
+  if (asPdf){
+    // a fund's quarterly update: the PDF itself, page after page
+    $('exBtnLabel').textContent = t('exhibits');
+    $('sideExhibits').innerHTML = '';
+    document.title = meta.title + ' ' + (meta.date ? fmtDate(meta.date) : meta.period) + ' — ' + spaceTitle() + ' | Junson Capital';
+    renderPdfReport(meta, content, art, anchor);
+    return;
+  }
   renderBlocks(content.blocks, art);
   renderExhibitIndex(content, art);
   buildRail(content.blocks);
@@ -536,8 +547,9 @@ function buildSegs(meta, s){
   // EN / 中文: flips the report language
   const other = otherLang();
   // a report without the other language yet can have Claude translate it (on the server)
+  // (a report read as its PDF has no other language: the pages are what the fund sent)
   const langAvailable = meta
-    ? !!twinOf(meta, other) || canTranslate()
+    ? !readsAsPdf(meta) && (!!twinOf(meta, other) || canTranslate())
     : sectorReports(sector, other).length > 0;
   setToggle('docLangToggle', state.docLang === 'cn', !langAvailable);
   $('docLangToggle').onclick = () => { if (langAvailable) setDocLang(other); };
@@ -820,6 +832,254 @@ function startSpy(){
     });
   }, {rootMargin: '-15% 0px -70% 0px'});
   document.querySelectorAll('#art h2, #art h3, #art h4, #art section.exindex').forEach(h => { if (h.id) spy.observe(h); });
+}
+
+/* ---------------------------------------------------------------- the PDF itself
+   A fund's quarterly update (portfolio management, uploaded as a PDF) is read as the PDF: its pages
+   one under another with a gap between them, drawn by PDF.js (web/vendor/pdfjs), each page only
+   while it is near the screen. The text taken from it at upload still feeds search and the AI
+   chat; the contents rail lists its headings at the pages they are on (or just the pages). */
+function readsAsPdf(meta){
+  return !!meta && meta.source_ext === '.pdf' && spaceOf(meta.sector) === 'portfolio'
+    && sectionOfReport(meta) === 'quarterly' && DL.canDownload();
+}
+const PDFJS = 'vendor/pdfjs/';
+const pdfAsset = name => new URL(PDFJS + name, document.baseURI).href;
+let pdfLib = null;
+function loadPdfLib(){
+  if (!pdfLib) pdfLib = import(pdfAsset('pdf.min.mjs')).then(m => { m.GlobalWorkerOptions.workerSrc = pdfAsset('pdf.worker.min.mjs'); return m; })
+    .catch(e => { pdfLib = null; throw e; });
+  return pdfLib;
+}
+const PV = {gen: 0, doc: null, loading: null, lib: null, pages: [], zoom: 1, fit: 1, url: null, near: null, onScroll: null, onResize: null, cur: 0};
+function pdfClose(){
+  PV.gen++;
+  if (PV.near) PV.near.disconnect();
+  if (PV.onScroll) window.removeEventListener('scroll', PV.onScroll);
+  if (PV.onResize) window.removeEventListener('resize', PV.onResize);
+  PV.pages.forEach(p => { if (p.task) p.task.cancel(); p.box.replaceChildren(); });   // the drawn pages go too
+  if (PV.loading) PV.loading.destroy().catch(() => {});   // closes the document and its worker side
+  if (PV.url) URL.revokeObjectURL(PV.url);
+  Object.assign(PV, {doc: null, loading: null, pages: [], url: null, near: null, onScroll: null, onResize: null, cur: 0});
+  $('docGrid').classList.remove('pdf-mode');
+}
+function pvScale(){ return PV.fit * PV.zoom; }
+/* every page's box at the current scale (pages not drawn yet keep their place) */
+function pvLayout(){
+  const s = pvScale();
+  PV.pages.forEach(p => {
+    p.box.style.width = Math.floor(p.w * s) + 'px';
+    p.box.style.height = Math.floor(p.h * s) + 'px';
+    p.box.style.setProperty('--total-scale-factor', s);
+    p.box.style.setProperty('--scale-factor', s);
+    p.drawn = 0;
+  });
+  $('pvZoom').textContent = Math.round(PV.zoom * 100) + '%';
+}
+function pvFitScale(){
+  const wrap = document.querySelector('#art .pv-pages');
+  const cs = wrap && getComputedStyle(wrap);
+  const room = (wrap ? wrap.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) : 800) - 2;
+  const widest = Math.max(...PV.pages.map(p => p.w), 1);
+  return Math.max(0.3, Math.min(room / widest, 2.2));
+}
+async function pvDraw(p){
+  const s = pvScale();
+  if (p.drawn === s || !PV.doc) return;
+  const gen = PV.gen;
+  if (p.task) { p.task.cancel(); p.task = null; }
+  p.drawn = s;
+  const page = await PV.doc.getPage(p.n);
+  if (gen !== PV.gen || p.drawn !== s) return;
+  const vp = page.getViewport({scale: s});
+  const dpr = Math.min(window.devicePixelRatio || 1, 3);
+  const cv = document.createElement('canvas');
+  cv.width = Math.floor(vp.width * dpr); cv.height = Math.floor(vp.height * dpr);
+  cv.style.width = Math.floor(vp.width) + 'px'; cv.style.height = Math.floor(vp.height) + 'px';
+  p.task = page.render({canvas: cv, viewport: vp, transform: dpr !== 1 ? [dpr, 0, 0, dpr, 0, 0] : null});
+  try { await p.task.promise; }
+  catch (e) { if (p.drawn === s) p.drawn = 0; return; }   // cancelled (zoom, scrolled away, left)
+  finally { p.task = null; }
+  if (gen !== PV.gen || p.drawn !== s) return;
+  const tl = el('div', 'textLayer');
+  p.box.replaceChildren(cv, tl);
+  try { await new PV.lib.TextLayer({textContentSource: p.text || page.streamTextContent(), container: tl, viewport: vp}).render(); }
+  catch (e) { /* the picture stays; only selecting its text is lost */ }
+}
+function pvRelease(p){
+  if (p.task) { p.task.cancel(); p.task = null; }
+  if (p.drawn) { p.box.replaceChildren(); p.drawn = 0; }
+}
+/* the page at the reading line (a third of the way down the window) */
+function pvCurrent(){
+  // scrolled to the very end: the last page (it can't come up to the reading line)
+  if (PV.pages.length && window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4) return PV.pages.length;
+  const line = window.innerHeight * 0.33;
+  let cur = PV.pages[0];
+  for (const p of PV.pages){ if (p.box.getBoundingClientRect().top <= line) cur = p; else break; }
+  return cur ? cur.n : 1;
+}
+function pvShowCurrent(){
+  const n = pvCurrent();
+  if (n === PV.cur) return;
+  PV.cur = n;
+  const inp = $('pvPage'); if (inp && document.activeElement !== inp) inp.value = n;
+  let now = null;
+  document.querySelectorAll('#railTree a[data-page]').forEach(a => { a.classList.remove('now'); if (+a.dataset.page <= n) now = a; });
+  if (now) now.classList.add('now');
+}
+function pvGo(n, smooth){
+  const p = PV.pages[Math.max(1, Math.min(PV.pages.length, n | 0)) - 1];
+  if (!p) return;
+  const y = p.wrap.getBoundingClientRect().top + window.scrollY - (parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--tb-top')) || 0) - 110;
+  window.scrollTo({top: Math.max(0, y), behavior: smooth ? 'smooth' : 'instant'});
+}
+function pvSetZoom(z){
+  const keep = pvCurrent();
+  PV.zoom = Math.max(0.5, Math.min(3, z));
+  pvLayout();
+  pvGo(keep);
+  PV.pages.forEach(p => { if (p.near) pvDraw(p); });
+}
+/* the report's headings at the pages they are on, in order; a heading found nowhere is left out */
+const pvNorm = s => String(s || '').toLowerCase().replace(/[^0-9a-z㐀-鿿]+/g, '');
+async function pvRail(blocks){
+  const gen = PV.gen;
+  const texts = [];
+  for (const p of PV.pages){
+    try {
+      const page = await PV.doc.getPage(p.n);
+      const tc = await page.getTextContent();
+      if (gen !== PV.gen) return;
+      texts.push(pvNorm(tc.items.map(i => i.str).join('')));
+    } catch (e) { texts.push(''); }
+  }
+  const tree = $('railTree'); tree.innerHTML = '';
+  const link = (cls, label, n) => {
+    const a = el('a', cls); a.href = hashReport(state.reportId, 'p-' + n); a.dataset.page = n;
+    if (typeof label === 'string') a.textContent = label; else a.appendChild(label);
+    a.addEventListener('click', ev => {
+      ev.preventDefault();
+      pvGo(n, true);
+      history.replaceState(null, '', hashReport(state.reportId, 'p-' + n));
+      if (window.innerWidth <= 820) $('rail').classList.remove('open');
+    });
+    tree.appendChild(a);
+  };
+  const heads = flattenHeadings(blocks, []).filter(b => b.level <= 2 && String(b.text || '').length <= 90)   // (a long 'heading' is a sentence the extractor promoted)
+    .map(b => ({b, key: pvNorm(b.text)})).filter(h => h.key.length >= 3);
+  // a page naming many of the headings is the deck's agenda / contents page: a heading goes to the
+  // page it heads (its title near the top), else to any other page with it, the agenda page last
+  const agenda = texts.map(tx => heads.filter(h => tx.indexOf(h.key) >= 0).length >= 4);
+  const tiers = [
+    (tx, k, i) => !agenda[i] && tx.slice(0, 240).indexOf(k) >= 0,
+    (tx, k, i) => !agenda[i] && tx.indexOf(k) >= 0,
+    (tx, k) => tx.indexOf(k) >= 0,
+  ];
+  let at = 0, found = 0, last = '';
+  heads.forEach(({b, key}) => {
+    for (const ok of tiers){
+      for (let i = at; i < texts.length; i++){
+        if (!ok(texts[i], key, i)) continue;
+        at = i;
+        if (last === key + '@' + i) return;   // the same heading again on the same page: once is enough
+        last = key + '@' + i; found++;
+        const lab = document.createDocumentFragment();
+        lab.appendChild(document.createTextNode(b.text));
+        lab.appendChild(el('span', 'pv-pg', String(i + 1)));
+        link('l' + b.level + ' pv-h', lab, i + 1);
+        return;
+      }
+    }
+  });
+  if (found < 2){   // nothing useful: the pages themselves
+    tree.innerHTML = '';
+    PV.pages.forEach(p => link('l1', t('pv_page_n', {n: p.n}), p.n));
+  }
+  PV.cur = 0; pvShowCurrent(); doSearch();
+}
+async function renderPdfReport(meta, content, art, anchor){
+  pdfClose();
+  const gen = PV.gen;
+  $('docGrid').classList.add('pdf-mode');
+  art.classList.add('pv');
+  const barTop = () => art.style.setProperty('--pv-top', $('toolbar').offsetHeight + 'px');   // flush under the toolbar
+  barTop();
+  const bar = el('div', 'pv-bar');
+  const pg = el('label', 'pv-pageno');
+  const inp = document.createElement('input'); inp.type = 'number'; inp.min = 1; inp.id = 'pvPage'; inp.value = 1;
+  inp.setAttribute('aria-label', t('pv_page'));
+  inp.addEventListener('change', () => pvGo(+inp.value, true));
+  inp.addEventListener('keydown', e => { if (e.key === 'Enter') { pvGo(+inp.value, true); inp.blur(); } });
+  pg.appendChild(document.createTextNode(t('pv_page') + ' '));
+  pg.appendChild(inp);
+  const total = el('span', 'pv-total', '/ …'); pg.appendChild(total);
+  bar.appendChild(pg);
+  const zb = (label, title, fn) => { const b = el('button', 'pv-btn', label); b.type = 'button'; b.title = title; b.addEventListener('click', fn); bar.appendChild(b); return b; };
+  zb('−', t('pv_zoom_out'), () => pvSetZoom(PV.zoom / 1.2));
+  const zl = el('span', 'pv-zoom', '100%'); zl.id = 'pvZoom'; bar.appendChild(zl);
+  zb('+', t('pv_zoom_in'), () => pvSetZoom(PV.zoom * 1.2));
+  zb(t('pv_fit'), t('pv_fit'), () => pvSetZoom(1)).classList.add('pv-fit');
+  art.appendChild(bar);
+  const wrap = el('div', 'pv-pages');
+  const msg = el('div', 'pv-msg', t('pv_loading'));
+  wrap.appendChild(msg);
+  art.appendChild(wrap);
+  buildRail([]);
+  let doc, lib, task;
+  try {
+    lib = await loadPdfLib();
+    const res = await fetch(DL.sourceUrl(state.reportId, meta), {credentials: 'same-origin'});
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const buf = await res.arrayBuffer();
+    if (gen !== PV.gen) return;
+    PV.url = URL.createObjectURL(new Blob([buf], {type: 'application/pdf'}));   // printing opens this
+    task = lib.getDocument({
+      data: new Uint8Array(buf), cMapUrl: pdfAsset('cmaps/'), cMapPacked: true,
+      standardFontDataUrl: pdfAsset('standard_fonts/'), wasmUrl: pdfAsset('wasm/'), iccUrl: pdfAsset('iccs/'),
+      isEvalSupported: false,
+    });
+    doc = await task.promise;
+  } catch (e) {
+    if (gen !== PV.gen) return;
+    msg.textContent = t('pv_failed') + ' (' + (e && e.message || e) + ')';
+    return;
+  }
+  if (gen !== PV.gen) { task.destroy().catch(() => {}); return; }
+  PV.doc = doc; PV.loading = task; PV.lib = lib;
+  total.textContent = '/ ' + doc.numPages; inp.max = doc.numPages;
+  for (let n = 1; n <= doc.numPages; n++){
+    const page = await doc.getPage(n);
+    if (gen !== PV.gen) return;
+    const vp = page.getViewport({scale: 1});
+    const pw = el('div', 'pv-page-wrap'); pw.id = 'p-' + n;
+    const box = el('div', 'pv-page'); box.dataset.page = n;
+    pw.appendChild(box);
+    pw.appendChild(el('div', 'pv-foot', n + ' / ' + doc.numPages));
+    PV.pages.push({n, w: vp.width, h: vp.height, wrap: pw, box, drawn: 0, task: null, near: false});
+  }
+  msg.remove();
+  PV.pages.forEach(p => wrap.appendChild(p.wrap));
+  PV.fit = pvFitScale();
+  pvLayout();
+  // a page is drawn as it comes within a screen or two of the window, and let go once well away
+  PV.near = new IntersectionObserver(entries => entries.forEach(en => {
+    const p = PV.pages[+en.target.dataset.page - 1];
+    if (!p) return;
+    p.near = en.isIntersecting;
+    if (p.near) pvDraw(p); else pvRelease(p);
+  }), {rootMargin: '1500px 0px'});
+  PV.pages.forEach(p => PV.near.observe(p.box));
+  let ticking = false;
+  PV.onScroll = () => { if (!ticking) { ticking = true; requestAnimationFrame(() => { ticking = false; pvShowCurrent(); }); } };
+  window.addEventListener('scroll', PV.onScroll, {passive: true});
+  let rt = 0;
+  PV.onResize = () => { clearTimeout(rt); rt = setTimeout(() => { barTop(); const f = pvFitScale(); if (Math.abs(f - PV.fit) > 0.01) { const keep = pvCurrent(); PV.fit = f; pvLayout(); pvGo(keep); PV.pages.forEach(p => { if (p.near) pvDraw(p); }); } }, 200); };
+  window.addEventListener('resize', PV.onResize);
+  const m = /^p-(\d+)$/.exec(anchor || '');
+  if (m) requestAnimationFrame(() => pvGo(+m[1]));
+  pvShowCurrent();
+  pvRail(content.blocks || []);
 }
 
 /* ---------------------------------------------------------------- search (filters the contents rail) */
@@ -1531,6 +1791,7 @@ function wireSectorManager(){
 
 /* ---------------------------------------------------------------- views + routing */
 function showView(v){
+  if (v !== 'art') pdfClose();
   state.view = v;
   $('view-dash').hidden = v !== 'dash';
   $('view-art').hidden = v !== 'art';
@@ -1990,7 +2251,8 @@ function wire(){
     else toast(url);
   });
   $('dlBtn').addEventListener('click', () => { if (state.reportId && DL.sourceUrl) window.open(DL.sourceUrl(state.reportId, state.report && state.report.meta), '_blank'); });
-  $('printBtn').addEventListener('click', () => window.print());
+  // a report read as its PDF prints as that PDF (the browser's own viewer opens it)
+  $('printBtn').addEventListener('click', () => { if (PV.url) window.open(PV.url, '_blank'); else window.print(); });
   $('editBtn').addEventListener('click', () => { if (state.report) openUpload(state.sectorId, state.report.meta); });
   $('editContentBtn').addEventListener('click', () => { if (RE.on) reClose(); else enterReportEdit(); });
   window.addEventListener('beforeunload', ev => { if (reChanged() || (window.MacroMarket && MacroMarket.hasChanges && MacroMarket.hasChanges())){ ev.preventDefault(); ev.returnValue = ''; } });
