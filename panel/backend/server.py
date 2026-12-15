@@ -89,7 +89,7 @@ SESSION_DAYS = 30
 # The two sign-in switches: this one (True = the password form works) and autoAzureLogin in
 # web/config.js (true = the sign-in page goes straight to Microsoft). To swap back: False here,
 # true there. The "Auto Sign" button on the sign-in page works either way.
-PASSWORD_LOGIN_ENABLED = True
+PASSWORD_LOGIN_ENABLED = False
 PUBLIC_PATHS = {"/login.html", "/api/login", "/api/health", "/api/auth/login", "/api/auth/loginCallback"}
 
 
