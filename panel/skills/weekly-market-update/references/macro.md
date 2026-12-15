@@ -1,5 +1,7 @@
 # Macro — broker registry
 
+> **Analysis-version note.** This registry defines WHERE to harvest facts in each report. Output-side wording below ("English bullets", "sit under the broker", bullet counts) describes the retired excerpt format — treat every target as a fact-harvest with per-fact source tags, read into the report body where it supports the week's theses, and write the deliverable per `output_format.md`.
+
 All brokers configured for the Macro section. Process only those uploaded this week.
 
 ---
@@ -99,4 +101,42 @@ All brokers configured for the Macro section. Process only those uploaded this w
 
 ---
 
+## UBS
+
+- **Report identifier**: recognize by the cover — **UBS** logo, "Global Research", title
+  **"US Economics Weekly"** (Economics / Americas). Filename is opaque: `xrm{digits}.pdf`
+  (e.g. `xrm87525.pdf`). Distinct from the UBS credit default report (`ued{digits}.pdf`).
+- **Display name / citation**: `UBS` → `（UBS US Econ Weekly, M/D）`
+- **Targets**:
+  - **Page-1 summary blocks** (Economic Comment, the week's special topics, The Week Ahead,
+    The Week in Review) — the fact base.
+  - **Economic Comment body** (from page 3; e.g. the FOMC preview: expected vote, dissents,
+    dot plot, SEP table) and the **special-topic essays** it flags (tariffs, wealth effect,
+    labor supply) — harvest the numbers and the argument.
+  - ignore: the long Week in Review / Week Ahead data pages, forecast tables, disclosures.
+
+---
+
+## GS — US Economics Analyst
+
+- **Report identifier**: filename `US Economics Analyst_ {title}.pdf`; page 1 reads
+  **"US ECONOMICS ANALYST"** under "Economics Research" with the Goldman Sachs logo. A
+  weekly thematic piece — it can arrive instead of, or alongside, the Global Economics
+  Wrap-Up.
+- **Display name / citation**: `GS` → `（GS US Econ Analyst, M/D）`
+- **Targets**: the page-1 bullet summary, plus the body sections that carry the figures
+  behind each bullet. Ignore the forecast tables and the Disclosure Appendix.
+
+---
+
+## MS — U.S. Data Pulse
+
+- **Report identifier**: filename `USECONOMICS_*.pdf`; Morgan Stanley, title **"U.S. Data
+  Pulse"** — a short note after a major data release (e.g. the employment report).
+- **Display name / citation**: `MS` → `（MS Data Pulse, M/D）`
+- **Targets**: the page-1 bullets and the "key takeaway for monetary policy" paragraph.
+
+---
+
 <!-- Add further Macro brokers below, following the same schema. -->
+

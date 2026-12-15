@@ -30,7 +30,7 @@ import re
 import shutil
 import threading
 import uuid
-from datetime import datetime, timezone
+from datetime import date as _date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable
 
@@ -82,8 +82,14 @@ def _context_management(clearing: bool) -> dict[str, Any]:
 SOURCE_EXTS = {".docx", ".pdf", ".xlsx", ".xlsm", ".csv", ".pptx", ".md", ".txt", ".json"}
 # the four documents one generation produces: file name Claude must use -> (nature, language)
 OUTPUTS = {"full_en.docx": ("full", "en"), "full_cn.docx": ("full", "cn"), "summary_en.docx": ("summary", "en"), "summary_cn.docx": ("summary", "cn")}
-# a dated job (the Macro / Market weekly update): the Skill writes one English document and nothing else
-WEEKLY_OUTPUTS = {"full_en.docx": ("full", "en")}
+# a dated job (the Macro / Market weekly update): the Skill writes one document and nothing else,
+# in Chinese (the weekly-market-update Skill's analysis version, 中英夹杂); the panel translates it
+WEEKLY_LANG = "cn"
+WEEKLY_OUTPUTS = {f"full_{WEEKLY_LANG}.docx": ("full", WEEKLY_LANG)}
+REPORTS_DIR = ROOT / "data" / "reports"
+# the news tracker's data (the same file server.py serves at /data/news.json)
+NEWS_FILES = [(Path(os.environ["NEWS_DATA_DIR"]).expanduser() if os.environ.get("NEWS_DATA_DIR", "").strip()
+               else ROOT.parent / "news" / "data") / "news.json", ROOT.parent / "news" / "data" / "news.json"]
 LANG_NAME = {"en": "English", "cn": "Chinese (Simplified)"}
 
 
@@ -196,11 +202,11 @@ def start_generation(job_id: str, params: dict[str, Any], files: list[Path], ing
     if sector not in skills:
         raise AIError(f"no AI skill is configured for sector '{sector}' (see panel/data/ai_skills.json)")
     date = str(params.get("date") or "").strip()
-    if date:  # a dated report (a weekly update): the year and quarter follow the date, the output is English
+    if date:  # a dated report (a weekly update): the year and quarter follow the date, the output is Chinese
         if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", date):
             raise AIError("the date must be YYYY-MM-DD")
         year, quarter = int(date[:4]), (int(date[5:7]) - 1) // 3 + 1
-        language = "en"
+        language = WEEKLY_LANG
         week = str(params.get("week") or "").strip()  # "YYYYMM WeekN": the week the update covers
         if week and not re.fullmatch(r"\d{6} Week[1-6]", week):
             raise AIError("the week must look like 202611 Week3")
@@ -331,8 +337,10 @@ def _ingest_outputs(job: dict[str, Any], produced: dict[Path, tuple[str, str]], 
         with _JOBS_LOCK:
             job["outputs"].append({"name": path.name, "nature": nature, "language": language, "size": path.stat().st_size})
         _log(job, f"adding to the panel: {path.name} ({nature}, {language})", "ingest")
+        # a weekly update is filed under its week ("202611 Week3"), as the hand uploads are
+        title = job["title"] or (job.get("week") or "" if job.get("date") else "")
         meta = ingest(path, path.name, job["sector"], job["year"], job["quarter"], nature, language,
-                      job["title"] if nature == "full" else "", "", job.get("date") or "")
+                      title if nature == "full" else "", "", job.get("date") or "")
         with _JOBS_LOCK:
             job["reports"].append({"id": meta["id"], "nature": nature, "language": language, "title": meta.get("title", "")})
 
@@ -362,9 +370,10 @@ def recover_job(job_id: str, ingest: Callable[..., dict[str, Any]]) -> dict[str,
         out_dir = JOBS_DIR / job_id / "out"
         out_dir.mkdir(parents=True, exist_ok=True)
         period = job.get("date") or f"{job['quarter']}Q{job['year']}"
-        expected = WEEKLY_OUTPUTS if job.get("date") else OUTPUTS
+        # (a weekly job started before the Skill wrote Chinese holds an English document)
+        expected = {f"full_{job['language']}.docx": ("full", job["language"])} if job.get("date") else OUTPUTS
         stem = f"{job['sector']}_{job['date']}" if job.get("date") else f"{job['sector']}_{period}"
-        produced = _download_outputs(client, job, [], [], expected, out_dir, stem, "en" if job.get("date") else job["language"])
+        produced = _download_outputs(client, job, [], [], expected, out_dir, stem, job["language"])
         _ingest_outputs(job, produced, ingest)
         _delete_inputs(client, job)
         _log(job, f"done: {len(job['reports'])} documents for {period} are on the site", "done")
@@ -498,6 +507,81 @@ def _turn(client, job: dict[str, Any], messages: list[dict[str, Any]], container
     raise AIError("the Skill run paused too many times without finishing")
 
 
+def _week_window(job: dict[str, Any]) -> tuple[str, str]:
+    """The Monday and Sunday of the update's coverage week: week N of "YYYYMM WeekN" (week 1 is the
+    week that contains the 1st), else the week that contains the job's date."""
+    m = re.fullmatch(r"(\d{4})(\d{2}) Week([1-6])", job.get("week") or "")
+    if m:
+        first = _date(int(m.group(1)), int(m.group(2)), 1)
+        mon = first - timedelta(days=first.weekday()) + timedelta(days=7 * (int(m.group(3)) - 1))
+    else:
+        d = datetime.strptime(job["date"], "%Y-%m-%d").date()
+        mon = d - timedelta(days=d.weekday())
+    return mon.isoformat(), (mon + timedelta(days=6)).isoformat()
+
+
+def _weekly_extras(job: dict[str, Any], folder: Path) -> list[Path]:
+    """What the weekly Skill reads besides the broker reports, written into `folder` as files to
+    attach: the news tracker's items of the coverage week (aid_news_radar_<from>_<to>.json) and
+    the previous weekly update (last_week_<title>.docx). Either is left out when there is none."""
+    out: list[Path] = []
+    folder.mkdir(parents=True, exist_ok=True)
+    lo, hi = _week_window(job)
+    news = next((f for f in NEWS_FILES if f.is_file()), None)
+    if news:
+        try:
+            data = json.loads(news.read_text(encoding="utf-8"))
+            dates = data.get("dates") or {}
+            items, seen = [], set()
+            for day in sorted(k for k in dates if lo <= k <= hi):
+                for gp, lst in ((dates[day] or {}).get("byGp") or {}).items():
+                    for it in lst or []:
+                        key = (it.get("title") or "").strip().lower()
+                        if not key or key in seen:
+                            continue
+                        seen.add(key)
+                        row = {"date": day, "gp": gp, **{k: it.get(k) or "" for k in ("title", "titleZh", "summary", "summaryZh", "source", "url")}}
+                        if row["titleZh"] == row["title"]:  # not translated: the English says it all
+                            row["titleZh"] = ""
+                        if "尚未人工整理" in row["summaryZh"] or row["summaryZh"] == row["summary"]:
+                            row["summaryZh"] = ""
+                        items.append(row)
+            if items:
+                p = folder / f"aid_news_radar_{lo}_{hi}.json"
+                p.write_text(json.dumps({"window": {"from": lo, "to": hi}, "updatedAt": data.get("updatedAt") or "",
+                                         "lastDate": max(dates) if dates else "", "items": items}, ensure_ascii=False, indent=1), encoding="utf-8")
+                out.append(p)
+        except Exception as exc:  # the update is written without the feed, and says so
+            _log(job, f"news tracker not attached: {exc}")
+    # last week's update: the weekly report of the nearest earlier week (within five weeks), a
+    # person's or the Skill's own (not a translation), kept as a Word file. A report's week is
+    # the one its title names ("202611 Week3"), else the week of its date.
+    best: tuple[str, str, Path, str] | None = None
+    if REPORTS_DIR.is_dir():
+        floor = (datetime.strptime(lo, "%Y-%m-%d").date() - timedelta(days=35)).isoformat()
+        for d in REPORTS_DIR.iterdir():
+            mf, src = d / "meta.json", d / "source.docx"
+            if not (mf.is_file() and src.is_file()):
+                continue
+            try:
+                m = json.loads(mf.read_text(encoding="utf-8"))
+            except Exception:
+                continue
+            day = m.get("date") or ""
+            if m.get("sector") != job["sector"] or m.get("translated_from") or m.get("nature") != "full" or not day:
+                continue
+            wk = re.search(r"(\d{6})\s*Week\s*([1-6])", m.get("title") or "")
+            mon = _week_window({"week": f"{wk.group(1)} Week{wk.group(2)}" if wk else "", "date": day})[0]
+            if floor <= mon < lo and (not best or (mon, day) > best[:2]):
+                best = (mon, day, src, m.get("title") or "")
+    if best:
+        safe = re.sub(r"[^A-Za-z0-9]+", "_", best[3]).strip("_") or best[1]
+        p = folder / f"last_week_{safe}.docx"
+        shutil.copyfile(best[2], p)
+        out.append(p)
+    return out
+
+
 def _generate_with_skill(job: dict[str, Any], files: list[Path], skill: dict[str, str], out_dir: Path) -> dict[Path, tuple[str, str]]:
     client = _client()
     period = f"{job['quarter']}Q{job['year']}"
@@ -515,26 +599,44 @@ def _generate_with_skill(job: dict[str, Any], files: list[Path], skill: dict[str
 
     title_line = f'Use "{job["title"]}" as the document title.' if job["title"] else ""
     if job.get("date"):
-        # the weekly update: one English Word document from the week's broker reports, in the
-        # Skill's own structure (Macro / Credit / Private Credit, one bullet per broker)
-        which = (f"for the week \"{job['week']}\" (the document is titled \"Weekly Market Update {job['week']}\")" if job.get("week")
-                 else f"for the week that contains {job['date']}")
+        # the weekly update: one Chinese Word document (the Skill's analysis version: Things We
+        # Should Know, then Macro / Credit / Private Credit) from the week's broker reports. What
+        # the Skill fetches itself in the Claude app is attached here: the news tracker's items
+        # of the coverage week and last week's update.
+        extras = _weekly_extras(job, out_dir.parent / "in")
+        extra_names = []
+        for p in extras:
+            try:
+                uploads.append(client.files.upload(file=p).id)
+            except Exception as exc:
+                raise _api_error(exc)
+            extra_names.append(p.name)
+            _log(job, f"attached {p.name}")
+        name = skill.get("name") or "weekly-market-update"
+        news = next((n for n in extra_names if n.startswith("aid_news_radar_")), "")
+        last = next((n for n in extra_names if n.startswith("last_week_")), "")
+        which = (f"for the week \"{job['week']}\"" if job.get("week") else f"for the week that contains {job['date']}")
+        lo, hi = _week_window(job)
         prompt1 = (
-            f"Produce Junson Capital's Weekly Market Update {which} with the "
-            f"\"{skill.get('name') or 'weekly-market-update'}\" Skill, end to end, on the attached files: they are this week's "
-            f"uploaded broker reports ({', '.join(p.name for p in files)}). Process only the reports that were uploaded; a "
-            "broker in the Skill's registry that is not among them is simply left out. There is no human in this run: when the "
-            "Skill would ask the user something (an unmatched file, an ambiguous week), decide sensibly, carry on, and list the "
-            "point in a short \"Notes for the reviewer\" list at the very end of the document.\n"
-            "Write the document in English as a Word file with the Skill's title (\"Weekly Market Update YYYYMM WeekN\""
-            + (", exactly as given above" if job.get("week") else f", the week number by the Skill's Monday-Sunday rule for {job['date']}")
-            + ") as its top title, and save it as "
-            f"/tmp/outputs/full_en.docx. {title_line} Produce nothing else."
+            f"Produce Junson Capital's Weekly Market Update {which} (coverage week {lo} to {hi}) with the \"{name}\" Skill, "
+            "end to end, following its \"Running from attached files\" section. The attached files are this week's uploaded "
+            f"broker reports ({', '.join(p.name for p in files)}). Process only the reports that were uploaded; a broker in the "
+            "Skill's registry that is not among them is simply left out.\n"
+            + (f"The AID news tracker's items for the coverage week are attached as {news}. " if news
+               else "No news tracker file is attached: there is no news feed for this run. ")
+            + (f"Last week's update is attached as {last}.\n" if last else "No update of last week is attached.\n")
+            + "There is no human in this run: when the Skill would ask the user something or report back in the chat (an "
+            "unmatched file, a report not from this week, news resting on headlines only, which spread-table source was used), "
+            "decide sensibly, carry on, and list the points in a short \"审阅备注\" list at the very end of the document, "
+            "after the last section.\n"
+            "Write the document in the Skill's language (Chinese, 中英夹杂) and format, built with the Skill's "
+            "scripts/build_docx.py, and save it as "
+            f"/tmp/outputs/full_{WEEKLY_LANG}.docx. Produce nothing else."
         )
         content0: list[dict[str, Any]] = [{"type": "text", "text": prompt1}] + [{"type": "container_upload", "file_id": fid} for fid in uploads]
-        _log(job, f"running the {skill.get('name') or 'weekly-market-update'} Skill ({job['model']}); the update takes a few minutes", "report")
+        _log(job, f"running the {name} Skill ({job['model']}); the update takes a few minutes", "report")
         _, _, ids_w, _ = _turn(client, job, [{"role": "user", "content": content0}], _skill_container(skill["skill_id"], None), "report")
-        return _download_outputs(client, job, uploads, ids_w, WEEKLY_OUTPUTS, out_dir, f"{job['sector']}_{job['date']}")
+        return _download_outputs(client, job, uploads, ids_w, WEEKLY_OUTPUTS, out_dir, f"{job['sector']}_{job['date']}", WEEKLY_LANG)
     prompt1 = (
         f"You are producing the {period} {job['sector_name']} quarterly report for Junson Capital's AID research panel.\n"
         f"Use the \"{skill.get('name') or 'report'}\" Skill end to end on the attached source files: they are this quarter's "

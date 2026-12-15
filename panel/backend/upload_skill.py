@@ -1,6 +1,6 @@
 """Upload a Skill folder to the Claude API and print its id.
 
-    py -3.13 panel/backend/upload_skill.py <skill folder> [--sector <sector id>] [--update] [--display-name <name>]
+    py -3.13 panel/backend/upload_skill.py <skill folder> [--sector <sector id>] [--update] [--skill-id <id>] [--display-name <name>]
 
 The folder holds a SKILL.md (with the name / description frontmatter) and whatever references,
 scripts and examples the skill uses; the whole folder is sent (under 30 MB), less Python caches
@@ -55,7 +55,7 @@ def skill_name(folder: Path) -> str:
     return folder.name
 
 
-def upload(client, folder: Path, sector: str = "", update: bool = False, display_name: str = "") -> int:
+def upload(client, folder: Path, sector: str = "", update: bool = False, display_name: str = "", skill_id_in: str = "") -> int:
     folder = folder.resolve()
     if not (folder / "SKILL.md").is_file():
         print(f"no SKILL.md in {folder}", file=sys.stderr)
@@ -65,6 +65,8 @@ def upload(client, folder: Path, sector: str = "", update: bool = False, display
     name = skill_name(folder)
     data = json.loads(SKILLS_FILE.read_text(encoding="utf-8")) if SKILLS_FILE.exists() else {}
     existing = (data.get(sector) or {}).get("skill_id") if sector else None
+    if skill_id_in:  # a new version of this very skill, whatever the sector had before
+        existing, update = skill_id_in, True
     print(f"{name}: {len(files)} files, {size / 1e6:.1f} MB")
     if update and existing:
         version = client.skills.versions.create(existing, files=files)
@@ -93,6 +95,7 @@ def main() -> int:
     ap.add_argument("--update", action="store_true", help="add a new version to the sector's existing skill instead of creating a new skill")
     ap.add_argument("--all", action="store_true", help="upload every quarterly skill in panel/skills/ for its research sector")
     ap.add_argument("--display-name", default="", help="display name in the Console (defaults to the SKILL.md name)")
+    ap.add_argument("--skill-id", default="", help="add the new version to this skill id (and register it for --sector) instead of the sector's registered skill")
     a = ap.parse_args()
     if not (a.all or a.folder):
         ap.error("give a skill folder, or --all")
@@ -114,7 +117,7 @@ def main() -> int:
             if (SKILLS_DIR / folder / "SKILL.md").is_file():
                 rc |= upload(client, SKILLS_DIR / folder, sector, update=True)
         return rc
-    return upload(client, a.folder, a.sector, a.update, a.display_name)
+    return upload(client, a.folder, a.sector, a.update, a.display_name, a.skill_id)
 
 
 if __name__ == "__main__":

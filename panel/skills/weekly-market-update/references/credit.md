@@ -1,5 +1,7 @@
 # Credit — broker registry
 
+> **Analysis-version note.** This registry defines WHERE to harvest facts in each report. Output-side wording below ("English bullets", "sit under the broker", bullet counts) describes the retired excerpt format — treat every target as a fact-harvest with per-fact source tags, read into the report body where it supports the week's theses, and write the deliverable per `output_format.md`.
+
 All brokers configured for the Credit section. Process only those uploaded this week.
 Same conventions as `macro.md`: match by filename pattern, confirm by page-1 title + logo,
 render each broker as a first-level bullet with extracted content beneath it.
@@ -69,7 +71,9 @@ render each broker as a first-level bullet with extracted content beneath it.
       (rotated text in the far-left margin — keep the left crop edge to the right of it so it
       never appears) and the page header/footer.
     - output: embed the cropped image **under "GS"**, after the bullets.
-  - **Performance table (USD markets only)** — type: `image`
+  - **Performance table (USD markets only)** — type: `image` — **MANDATORY every week**: this
+    is the report's credit spread table (see `SKILL.md`, "Credit spread table"); always embed
+    it when a Global Credit Trader is present, including "Data-only update" issues.
     - locate: the **"Performance dashboard: Cash and synthetic markets"** section, and within
       it the **FIRST figure under that section heading** — a "Performance of USD and EUR
       markets" table. Again, **locate by section heading + "first figure", NOT by exhibit
@@ -270,6 +274,16 @@ render each broker as a first-level bullet with extracted content beneath it.
 
 ---
 
+> **Credit spread table fallbacks.** When no GS Global Credit Trader is in the week's folder,
+> the mandatory spread table comes from the next best table: JPM Credit Strategy Weekly
+> Update (HY and leveraged-loan spread / yield / return tables by rating in the front
+> pages), the MS US Credit Strategy Chartbook (`USCREDIT_*.pdf` titled "US Credit Strategy
+> Chartbook" — "Performance Recap Across Asset Classes" on the Market Summary page and the
+> valuations-by-rating pages), or the Barclays US Credit Alpha Figure 1 index table. Only if
+> none has a table, build one from quoted figures with `d.spread_table` (see `SKILL.md`).
+
+---
+
 ## BAML
 
 - **Report identifier**: publisher is **BofA / BofA Securities** (Bank of America / Merrill
@@ -318,4 +332,110 @@ render each broker as a first-level bullet with extracted content beneath it.
 
 ---
 
+## JPM
+
+- **Report identifier**: **"Credit Strategy Weekly Update"** under JPM's **High Yield &
+  Leveraged Loan Research**; page-1 header carries the **J.P.Morgan** wordmark with the
+  series title "Credit Strategy Weekly Update". Arrives **every week** — expect it in the
+  Credit section whenever a JPM credit PDF is uploaded. **Disambiguate from JPM macro by
+  series title** (macro is the economics weekly; this is the HY & leveraged-loan credit
+  strategy weekly).
+- **Display name**: `JPM`
+- **Targets**:
+  - **Page-1 executive bullets** — type: `text-summary`
+    - locate: the executive summary bullets on **page 1** (the week's credit views and key
+      stats up front).
+    - output: summarize the page-1 exec bullets; preserve the house view (e.g. constructive
+      vs cautious), the key spread/supply/flow figures, and any explicit recommendations.
+    - ignore: body chartbook pages, data appendices, and the Disclosure section.
+
+---
+
+## MS — US Credit Strategy Chartbook (monthly)
+
+- **Report identifier**: filename `USCREDIT_*.pdf` (same prefix as "The State of AI
+  Financing" — **match on the title**), title **"US Credit Strategy Chartbook"**. Monthly,
+  chart-only, no narrative.
+- **Display name / citation**: `MS` → `（MS Credit Chartbook, M/D）`
+- **Targets**: the Market Summary page ("Performance Recap Across Asset Classes" — equity
+  levels, Treasury yields, IG/HY spreads with 1m / 3m / YTD changes) as a month-end level
+  check; the spread tables are a fallback source for the mandatory credit spread table.
+
+---
+
+## MS — The State of AI Financing
+
+- **Report identifier**: series **"Global Credit Strategy & Securitized Products"**, report
+  title **"The State of AI Financing"**; filename begins with **`USCREDIT_`**. Morgan
+  Stanley logo on page 1. Distinct from the MS IG Dashboard (ARSIGLE files) and from
+  "What We're Watching" (ARLOKE files) — match on the title.
+- **Display name**: `MS`
+- **Targets**:
+  - **Key Takeaways** — type: `text-lift`
+    - locate: the **"Key Takeaways"** block up front.
+    - output: lift each Key Takeaways bullet near-verbatim (light tightening only),
+      preserving figures, order, and meaning — this is the AI-financing fact base (hyperscaler
+      vs neocloud issuance, data-center debt, private-market overflow) that typically feeds
+      both the Credit and Private Credit analysis.
+    - ignore: body slides and the Disclosure section.
+
+---
+
+## MS — Global Credit: What We're Watching
+
+- **Report identifier**: weekly in the **"Global Credit Strategy"** series, title
+  **"Global Credit: What We're Watching"**; filename is **opaque, beginning `ARLOKE`**
+  (like the IG Dashboard's ARSIGLE pattern, the cover — MS logo + series title — is the
+  reliable signal, not the filename).
+- **Display name**: `MS`
+- **Targets**:
+  - **Page 1: "What moved" + Key Recommendations** — type: `text-summary`
+    - locate: **page 1** — the "What moved" recap and the **Key Recommendations** block.
+    - output: summarize GS-style (atomic, one idea each, figures preserved, compact
+      notation). Confirmed standing treatment — apply without asking.
+    - ignore: everything after page 1 and the Disclosure section.
+
+---
+
+## GS — annual Global Credit Outlook
+
+- **Report identifier**: filename `{YYYY} Global Credit Outlook_ {title}.pdf`; "Credit
+  Strategy Research", Goldman Sachs logo. Published once a year (mid-November); the Global
+  Credit Trader that follows is usually a **"Data-only update"**.
+- **Display name / citation**: `GS` → `（GS 2027 Credit Outlook, M/D）`
+- **Targets**: the page-1 list of key themes, then the body for each theme used — spread and
+  excess-return forecasts, supply forecasts (incl. AI-related issuance), rating / sector /
+  capital-structure preferences, default forecasts, the private-credit theme (which feeds
+  the Private Credit section).
+- **With a data-only Global Credit Trader**: there is no executive summary to harvest — take
+  the forecast tables (first page of dashboards) and the USD rows of the performance table
+  as the current-level fact base, cited `（GS Global Credit Trader, M/D）`. Where the outlook
+  and the later Credit Trader show different "current" levels, use the later one.
+
+---
+
+## Barclays — US Leveraged Finance (specials)
+
+- **Report identifier**: filename `Barclays_US_Leveraged_Finance_{title}.pdf`; "FICC
+  Research / Credit Strategy", series title **"US Leveraged Finance"**. Occasional thematic
+  pieces (e.g. LME), not a weekly — **check the date on page 1**, it may be weeks old.
+- **Display name / citation**: `Barclays` → `（Barclays US LevFin, M/D）`
+- **Targets**: the page-1 summary paragraphs, plus the body for the figures behind them.
+  Often feeds both Credit (tail / CCC) and Private Credit (direct-lending implications).
+
+---
+
+## BAML — Situation Room (weekly flows)
+
+- **Report identifier**: **BofA Global Research** banner, series **"Situation Room"**,
+  "Credit Analysis"; a short weekly on fund flows (EPFR). Filename is often just
+  `download.pdf` — identify by the cover.
+- **Display name / citation**: `BofA` → `（BofA Situation Room, M/D）`
+- **Targets**: page 1 — HG funds/ETF flows (incl. short-term vs ex-short-term), then
+  equities, HY, loans, EM, munis, money markets, each with the prior week for comparison.
+  Exhibit 1 (weekly HG fund flows) is a good chart candidate.
+
+---
+
 <!-- Add further Credit brokers below, following the same schema. -->
+

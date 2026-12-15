@@ -1,5 +1,7 @@
 # Private Credit — section rule
 
+> **Analysis-version note.** This registry defines WHERE to harvest facts in each report. Output-side wording below ("English bullets", "sit under the broker", bullet counts) describes the retired excerpt format — treat every target as a fact-harvest with per-fact source tags, read into the report body where it supports the week's theses, and write the deliverable per `output_format.md`.
+
 Unlike Macro and Credit (which use a per-broker registry with fixed filename patterns and
 fixed sections to pull), the Private Credit section uses **one generic, source-agnostic rule**
 that applies to ANY private-credit report uploaded this week. Few reports — sometimes none —
@@ -7,7 +9,7 @@ are uploaded here each week; process whatever shows up.
 
 The Private Credit section has **two parts**, each independent:
 1. **Uploaded reports** — summarized per the per-report procedure below (run only on what was uploaded).
-2. **Weekly news scan** — a web search for recent private-credit news (see "Weekly news scan" below); it runs **every week regardless of uploads**.
+2. **Weekly news feed** — from the AID 信用新闻雷达 internal news tracker (see "Weekly news feed" below); it runs **every week regardless of uploads**.
 Include whichever parts have content this week. **Omit the whole Private Credit section only if
 BOTH parts are empty** (no PC report uploaded AND no qualifying news in the window).
 
@@ -51,45 +53,57 @@ For each uploaded private-credit report, in order:
    Bullets sit directly under the source's display name. **Write the bullets in English** even
    if the report or the chat is in another language (per the output-language rule in `SKILL.md`).
 
-## Weekly news scan (past 7 days)
+## Weekly news feed — AID 信用新闻雷达
 
-In addition to any uploaded reports, run a web search each week for recent **private-credit
-news** and render the qualifying items as extra first-level bullets in the Private Credit
-section (placed **after** the uploaded-report broker bullets).
+In addition to any uploaded reports, pull the week's private-credit news **every week,
+regardless of uploads**, from the division's internal news tracker:
 
-**What to search.** Query for private-credit / direct-lending / BDC news (e.g. "private credit",
-"direct lending", "BDC redemptions", "private credit default", plus notable managers like
-Blackstone/Apollo/Ares/Blue Owl/HPS when relevant). Run a few queries to get good coverage.
+    AID 信用新闻雷达 | Junson Capital — http://10.50.0.197:8765/#/news
 
-**Sources.** Prioritize **Yahoo Finance and Reuters**, but **other mainstream financial outlets
-are allowed** (e.g. Bloomberg — usually paywalled, CNBC, PitchBook/LCD, InvestmentNews, Markets
-Group, plus Reuters syndications on investing.com / marketscreener). **Avoid** low-quality/SEO
-sites, forums, and pure promotional press-release wires unless genuinely newsworthy.
+This replaces the old GitHub Pages copy (`gallon00920.github.io/Research-Portal` and
+`…/Credit_bearing_news_updater`), which is no longer updated — do not use it.
 
-**Time window — strict 7 days.** Include ONLY items published within the **past 7 days** relative
-to the update's coverage date. Items outside the window are excluded even if highly relevant
-(e.g. a Reuters piece from 9 days ago does NOT qualify). **If nothing qualifies, omit the news
-part entirely** — no placeholder, no "no news this week" note.
+**How to fetch.** The address is on the office network, so `WebFetch` and the cloud shell
+cannot reach it. Use the **browser on the user's computer** (built-in browser):
+1. Navigate to `http://10.50.0.197:8765/#/news`. The site is approved one action at a
+   time — request access when the browser tool says it is not allowed yet, then retry.
+2. The page is a single-page app; its data is in `data/news.json` on the same host. Read it
+   with ONE in-page script rather than scraping the rendered list, e.g.
+   `const d = await fetch('data/news.json').then(r => r.json())`. Shape:
+   `d.dates["YYYY-MM-DD"].byGp["<GP name>"] = [{title, titleZh, summary, summaryZh, url, …}]`
+   (`d.updatedAt` = last refresh). Filter to the window, de-duplicate by title, and return
+   date | GP | title | summary in the same call.
+3. If the tracker cannot be reached (computer offline, off the office network, access
+   declined), fall back to a brief public web search (private credit / direct lending / BDC
+   news, mainstream outlets) so the section isn't silently empty — and tell the user.
 
-**Count — max 5.** Cap at **5 items**. If more qualify, keep the 5 most material/representative.
-**De-duplicate**: when several outlets cover the same story, render it once (prefer the most
-original/authoritative source) — don't list the same event five times.
+**Time window = the coverage week** (the Monday–Sunday week of the Week N folder, e.g.
+11/23–11/29 for 202611 Week 5), so a report rerun later still matches its week. Check
+`d.updatedAt` / the last date key covers the window; if the data stops short, say so.
 
-**Format (matches the broker bullets).** Each news item is a **first-level bullet** = a **one-
-sentence summary** of the news (the same level as a broker like GS/MS), ending with a
-**`*[Source, date]*`** tag. Beneath it, **sub-bullets** summarize the content in the **same
-macro-style** as everything else (atomic, one idea each, key figures, compact notation), usually
-**2–3 sub-bullets**. Everything in **English** (per `SKILL.md`).
+**Triage.** Most items are noise (stock-price pages, Form 4 filings, analyst-rating
+tickers, law-firm solicitations, fund fact pages) — drop them. Keep: fund-level liquidity
+events (tenders, redemptions, LP secondaries/CFOs), large financings, lawsuits and
+regulatory actions, ratings actions on funds we hold, strategy statements from managers.
+Many items carry a **headline only** — state them at headline level and do not embellish;
+tell the user which items rest on headlines alone.
 
-**Copyright (strict).** Paraphrase in your own words. **At most one short quote (< 15 words) per
-source**, in quotes; **never** reproduce article paragraphs or stack multiple quotes; never
-reconstruct an article. Keep the source attribution so the item is traceable.
+**De-duplicate**: one event, one item, however many outlets covered it.
 
-**Full text often unavailable.** Reuters/Yahoo and especially Bloomberg frequently block full
-text (paywall / anti-scrape). **Summarize from the accessible search snippet or lede** when the
-body can't be fetched — do not force full-text retrieval, and don't fabricate detail beyond what
-the snippet supports. Use the actual current date to define the 7-day window and when forming
-search queries (don't hard-code a year that makes results stale).
+**How it enters the output (analysis version).** News items are **inputs to the Private
+Credit analysis**, not a rendered bullet list:
+- Weave market-level items into the section's theses with inline citations
+  `（{Outlet} via AID Portal, {M/D}）`.
+- **Always include a "监控名单事件" subsection** for funds the AID portfolio holds or tracks
+  (Blue Owl/OTF, Pretium, Guggenheim, KKR/FSK, Apollo, Bain/BCSF, Neuberger, CIFC, PAG,
+  etc.): one paragraph per manager with real events (bold topic sentence, events with
+  citations, `——` implication for the position), then one closing paragraph for the
+  remaining managers' routine items, naming those with nothing to follow up.
+- Link back to last week's monitoring items where a story continues
+  ("上周我们把…列为最需要升级关注的一项；本周…").
+
+**Copyright (strict).** Paraphrase in your own words; at most one short quote (<15 words)
+per source; never reproduce article paragraphs.
 
 ## Ordering & notes
 
