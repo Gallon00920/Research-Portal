@@ -86,8 +86,10 @@ if PANEL_PASSWORD.lower() == "open":
 SECRET_KEY = os.environ.get("SECRET_KEY", "").strip() or hashlib.sha256(("aid-panel:" + PANEL_PASSWORD).encode()).hexdigest()
 SESSION_COOKIE = "aid_session"
 SESSION_DAYS = 30
-# Set False to turn off password sign-in. Azure Auto Sign is unchanged.
-PASSWORD_LOGIN_ENABLED = False
+# The two sign-in switches: this one (True = the password form works) and autoAzureLogin in
+# web/config.js (true = the sign-in page goes straight to Microsoft). To swap back: False here,
+# true there. The "Auto Sign" button on the sign-in page works either way.
+PASSWORD_LOGIN_ENABLED = True
 PUBLIC_PATHS = {"/login.html", "/api/login", "/api/health", "/api/auth/login", "/api/auth/loginCallback"}
 
 
