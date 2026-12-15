@@ -2,8 +2,8 @@
    Three sub-tabs, one month on screen at a time:
      performance  the cash income table (kind performance), drawn as a real table
      budget       the budget completion slide (kind budget), drawn as real charts
-     annual       the year's tables, one under the other: total return (kind returns) above
-                  calls & distributions (kind calls), both real tables
+     annual       the year's tables, one under the other: calls & distributions (kind calls) above
+                  total return (kind returns), both real tables
    Each kind has its own monthly files, data/factors/<kind>/<YYYY-MM>.json, produced from an uploaded image by
    factors/scripts/extract_factors.py (Claude reads the image). Uploading:
      local server   POST /api/factors/upload, extracted at once
@@ -16,7 +16,7 @@
 const TABS = ['performance', 'budget', 'annual', 'yearplan'];
 // the kinds of each sub-tab, in page order; every kind has its own months, uploads, notes and dates.
 // The address names the sub-tab: #/factors/<tab>[/<YYYY-MM>] (a kind's name is taken as its sub-tab)
-const KINDS = {performance: ['performance'], yearplan: ['yearplan'], annual: ['returns', 'calls'], budget: ['budget']};
+const KINDS = {performance: ['performance'], yearplan: ['yearplan'], annual: ['calls', 'returns'], budget: ['budget']};
 // kinds filed by year, not by month (#/factors/yearplan/2027): the annual budget sheet
 const YEARLY = ['yearplan'];
 // kinds whose tables can be edited on the page; the annual budget holds several tables, the others one
