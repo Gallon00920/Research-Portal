@@ -152,6 +152,8 @@ function twinOf(meta, lang){
   const linked = state.reports.find(r => r.id !== meta.id && r.language === lang && (r.translated_from === meta.id
     || r.id === meta.translated_from || (meta.translated_from && r.translated_from === meta.translated_from)));
   if (linked) return linked;
+  // an AID analysis is one of several in its quarter: only its own translation is its other language
+  if (meta.section === 'internal') return null;
   if (meta.date){
     if (meta.sector !== 'macro_weekly') return null;
     return state.reports.find(r => r.sector === meta.sector && r.date === meta.date && r.language === lang && r.nature === meta.nature) || null;
@@ -441,8 +443,16 @@ function renderFundHome(s){
   readerChrome(false);
   $('titleRow').hidden = true; $('toolbar').hidden = true; $('docGrid').hidden = true; $('emptyReader').hidden = true;
   const home = $('fundHome'); home.hidden = false; home.innerHTML = '';
+  // one card per quarter; in AID analysis one card per report (a quarter can hold several), its
+  // translations with it, newest upload first
+  const many = state.section === 'internal';
   const byQ = new Map();
-  list.forEach(r => { const k = r.year * 10 + r.quarter; if (!byQ.has(k)) byQ.set(k, []); byQ.get(k).push(r); });
+  list.forEach(r => {
+    const k = many ? (r.translated_from || r.id) : r.year * 10 + r.quarter;
+    if (!byQ.has(k)) byQ.set(k, []); byQ.get(k).push(r);
+  });
+  const qOf = k => { const r = byQ.get(k)[0]; return r.year * 10 + r.quarter; };
+  const upOf = k => byQ.get(k).map(r => r.uploaded_at || '').sort().pop();
   const grid = el('div', 'sector-cards fh-grid');
   // the upload card closes the newest year's band, where the next quarter will go
   const ph = el('button', 'scard ph'); ph.type = 'button';
@@ -450,10 +460,11 @@ function renderFundHome(s){
   ph.appendChild(el('b', null, t('upload_report')));
   ph.addEventListener('click', () => openUpload(s.id));
   Array.from(new Set(list.map(r => r.year))).sort((a, b) => b - a).forEach((y, i) => {
-    const qs = Array.from(byQ.keys()).filter(k => Math.floor(k / 10) === y).sort((a, b) => b - a);
+    const qs = Array.from(byQ.keys()).filter(k => Math.floor(qOf(k) / 10) === y)
+      .sort((a, b) => (qOf(b) - qOf(a)) || upOf(b).localeCompare(upOf(a)));
     const head = el('div', 'cat-head');
     head.appendChild(el('b', null, String(y)));
-    head.appendChild(el('span', 'cat-n', t('n_quarters', {n: qs.length})));
+    head.appendChild(el('span', 'cat-n', many ? nReports(qs.length) : t('n_quarters', {n: qs.length})));
     grid.appendChild(head);
     qs.forEach(k => grid.appendChild(quarterCard(byQ.get(k))));
     if (i === 0) grid.appendChild(ph);

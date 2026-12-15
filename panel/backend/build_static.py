@@ -190,7 +190,10 @@ def report_key(m: dict[str, Any]) -> tuple:
     # a dated report (a weekly update) is one edition per date; in a sector that holds several
     # reports per date (special topics) the title tells them apart (same rule as server.py)
     topic = " ".join((m.get("title") or "").lower().split()) if m.get("sector") in MULTI_PER_DATE else ""
-    return (m.get("sector"), m.get("section") or "", m.get("year"), m.get("quarter"), m.get("nature"), m.get("language"), m.get("date") or "", topic)
+    # a fund's AID analyses (section "internal") are separate reports, however many a quarter has:
+    # each is its own key (its id; a translation takes its original's), so an upload replaces none
+    own = (m.get("translated_from") or m.get("id") or "") if m.get("section") == "internal" else ""
+    return (m.get("sector"), m.get("section") or "", m.get("year"), m.get("quarter"), m.get("nature"), m.get("language"), m.get("date") or "", topic, own)
 
 
 MULTI_PER_DATE = {"macro_analysis", "macro_topics"}

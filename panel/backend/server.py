@@ -439,12 +439,15 @@ def report_dir(rid: str) -> Path:
 
 def report_key(m: dict[str, Any]) -> tuple:
     """One edition per sector + sub-sector + quarter + type + language; a new upload with the same key
-    replaces the old one. The sub-sector ("section": internal review / quarterly updates) exists for
+    replaces the old one (not in a fund's AID analysis, which keeps every upload). The sub-sector ("section": internal review / quarterly updates) exists for
     portfolio funds only and is empty elsewhere."""
     # a dated report (a weekly update) is one edition per date; in a sector that holds several
     # reports per date (special topics) the title tells them apart, so a re-upload replaces only its own
     topic = " ".join((m.get("title") or "").lower().split()) if m.get("sector") in MULTI_PER_DATE else ""
-    return (m.get("sector"), m.get("section") or "", m.get("year"), m.get("quarter"), m.get("nature"), m.get("language"), m.get("date") or "", topic)
+    # a fund's AID analyses (section "internal") are separate reports, however many a quarter has:
+    # each is its own key (its id; a translation takes its original's), so an upload replaces none
+    own = (m.get("translated_from") or m.get("id") or "") if m.get("section") == "internal" else ""
+    return (m.get("sector"), m.get("section") or "", m.get("year"), m.get("quarter"), m.get("nature"), m.get("language"), m.get("date") or "", topic, own)
 
 
 MULTI_PER_DATE = {"macro_analysis", "macro_topics"}  # sectors whose reports of one date are separate reports, told apart by title
@@ -962,7 +965,8 @@ def ingest_report(src_path: Path, source_name: str, sector: str, year: int | Non
         meta["date"] = date.strip()
     _write_content(d, meta, parsed, keep_title=bool(meta["title"]))
     saved = read_meta(d) or meta
-    # same sector + quarter + type + language already present: this upload replaces it
+    # same sector + quarter + type + language already present: this upload replaces it (an AID
+    # analysis never replaces another: see report_key)
     saved["replaced"] = remove_duplicates(saved)
     # and the other language follows in the background (unless that edition was uploaded too)
     schedule_translation(rid)
