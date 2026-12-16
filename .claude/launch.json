@@ -14,6 +14,13 @@
       "runtimeArgs": ["panel/backend/server.py"],
       "env": {"AI_MOCK": "1", "PORT": "8767"},
       "port": 8767
+    },
+    {
+      "name": "research-panel-local",
+      "runtimeExecutable": "python",
+      "runtimeArgs": ["panel/backend/server.py"],
+      "env": {"AI_MOCK": "1", "PANEL_PASSWORD": "open", "PORT": "8769"},
+      "port": 8769
     }
   ]
 }

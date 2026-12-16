@@ -444,8 +444,10 @@ function renderFundHome(s){
   $('titleRow').hidden = true; $('toolbar').hidden = true; $('docGrid').hidden = true; $('emptyReader').hidden = true;
   const home = $('fundHome'); home.hidden = false; home.innerHTML = '';
   // one card per quarter; in AID analysis one card per report (a quarter can hold several), its
-  // translations with it, newest upload first
-  const many = state.section === 'internal';
+  // translations with it, newest upload first. Only a space with sub-sectors has an AID analysis:
+  // a research sector has none (state.section then holds whatever was last set), so it is always
+  // one card per quarter, with its full / summary and EN / 中文 editions inside
+  const many = !!sections() && state.section === 'internal';
   const byQ = new Map();
   list.forEach(r => {
     const k = many ? (r.translated_from || r.id) : r.year * 10 + r.quarter;
