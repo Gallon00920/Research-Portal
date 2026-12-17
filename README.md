@@ -447,6 +447,16 @@ on every visit: the built-in one is `JunsonAID!`, the `PANEL_PASSWORD`
 environment variable replaces it, and `PANEL_PASSWORD=open` turns the
 sign-in off for a laptop. The session cookie lasts 30 days.
 
+**Sign-in history.** Every successful sign-in on the server adds a line to
+`panel/data/logins/login_history.csv`: the time (server local time), the user
+the company portal reports after the Microsoft sign-in (`user`), the email and
+name when the portal's token carries them, and the method (`microsoft`, or
+`password` for the shared password). The file is in `.gitignore`: it stays on
+the machine that runs the server, is never committed or published, and
+`git pull` leaves it alone. `LOGIN_LOG_DIR` puts it in another folder. A
+session lasts 30 days, so a line is a sign-in, not a visit. The GitHub Pages
+site has no sign-in and keeps no history.
+
 For the GitHub Pages site, setting a `PANEL_PASSWORD` repository secret
 switches the whole pipeline to encrypted files (AES-256-GCM, PBKDF2 key):
 the site then asks for the password and decrypts in the browser, and

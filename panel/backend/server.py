@@ -15,6 +15,8 @@ No database: every report lives in panel/data/reports/<id>/ as
 """
 from __future__ import annotations
 
+import base64
+import csv
 import hashlib
 import hmac
 import json
@@ -128,6 +130,59 @@ def is_https(request: Request) -> bool:
     return request.url.scheme == "https" or request.headers.get("x-forwarded-proto", "").lower() == "https"
 
 
+# ----------------------------------------------------------- sign-in history
+# Every successful sign-in adds one line to panel/data/logins/login_history.csv: when, who (the
+# account Microsoft verified, as the company portal names it) and how. The file stays on the
+# machine that runs the server: it is in .gitignore, so it is never committed or published, and
+# `git pull` never touches it. LOGIN_LOG_DIR moves it elsewhere. A session lasts SESSION_DAYS, so
+# a line is a sign-in, not a visit: someone who is still signed in adds none.
+LOGIN_LOG = (Path(os.environ["LOGIN_LOG_DIR"]).expanduser() if os.environ.get("LOGIN_LOG_DIR", "").strip()
+             else DATA / "logins") / "login_history.csv"
+LOGIN_LOG_COLUMNS = ("time", "user", "email", "name", "method")
+_login_log_lock = threading.Lock()
+
+
+def token_claims(token: str) -> dict[str, Any]:
+    """What a JWT says about its holder ({} for any other token). Read for the sign-in history
+    only: the portal has already verified the sign-in, so the signature is not checked here."""
+    pieces = (token or "").split(".")
+    if len(pieces) != 3:
+        return {}
+    try:
+        raw = base64.urlsafe_b64decode(pieces[1] + "=" * (-len(pieces[1]) % 4))
+        claims = json.loads(raw.decode("utf-8"))
+    except Exception:
+        return {}
+    return claims if isinstance(claims, dict) else {}
+
+
+def first_claim(claims: dict[str, Any], keys: tuple[str, ...]) -> str:
+    for key in keys:
+        value = claims.get(key)
+        if isinstance(value, str) and value.strip():
+            return value.strip()
+    return ""
+
+
+def record_login(user: str, method: str, email: str = "", name: str = "") -> None:
+    """Append one sign-in to the history. A sign-in never fails because the line could not be written."""
+    if not email and "@" in user:
+        email = user
+    row = [datetime.now().astimezone().isoformat(timespec="seconds"), user, email, name, method]
+    try:
+        with _login_log_lock:
+            LOGIN_LOG.parent.mkdir(parents=True, exist_ok=True)
+            new = not LOGIN_LOG.exists() or LOGIN_LOG.stat().st_size == 0
+            # utf-8-sig on a new file only, so Excel reads Chinese names; later lines are plain UTF-8
+            with LOGIN_LOG.open("a", encoding="utf-8-sig" if new else "utf-8", newline="") as handle:
+                writer = csv.writer(handle)
+                if new:
+                    writer.writerow(LOGIN_LOG_COLUMNS)
+                writer.writerow(row)
+    except Exception as error:
+        print(f"[login history] could not record the sign-in of {user!r}: {error}", file=sys.stderr, flush=True)
+
+
 @app.middleware("http")
 async def require_login(request: Request, call_next):
     if not auth_enabled():
@@ -152,6 +207,7 @@ async def api_login(request: Request, payload: dict[str, Any]):
     if not hmac.compare_digest(given.encode(), PANEL_PASSWORD.encode()):
         time.sleep(0.8)  # slow down guessing
         raise HTTPException(401, "wrong password")
+    record_login("(shared password)", "password")
     resp = JSONResponse({"ok": True})
     resp.set_cookie(SESSION_COOKIE, make_token(), max_age=SESSION_DAYS * 86400, httponly=True, samesite="lax", secure=is_https(request))
     return resp
@@ -369,6 +425,13 @@ async def azure_login_callback(request: Request):
     access_token = portal_data(body)
     if not isinstance(access_token, str) or not access_token.strip():
         return login_fail("Login verification failed")
+    claims = token_claims(access_token)
+    record_login(
+        user_id,
+        "microsoft",
+        email=first_claim(claims, ("email", "mail", "preferred_username", "upn", "unique_name", "userPrincipalName")),
+        name=first_claim(claims, ("name", "display_name", "displayName", "user_name", "userName", "nickname")),
+    )
     response = RedirectResponse(return_url, status_code=302)
     response.set_cookie(
         SESSION_COOKIE,
