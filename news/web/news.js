@@ -614,7 +614,7 @@ const state = {
   queryInput: "",
   query: "",
   event: "all",
-  dateMode: "30",
+  dateMode: "7",
   exactDate: todayKey(),
   start: "",
   end: "",
@@ -871,7 +871,7 @@ function dateBounds() {
   if (state.dateMode === "all") return { start: null, end: null };
   if (state.dateMode === "exact") return { start: state.exactDate, end: state.exactDate };
   if (state.dateMode === "custom") return { start: state.start || null, end: state.end || null };
-  const days = Number(state.dateMode) || 30;
+  const days = Number(state.dateMode) || 7;
   return { start: toDateKey(addDays(today, -(days - 1))), end: toDateKey(today) };
 }
 function computeView() {
@@ -1731,7 +1731,7 @@ function resetFilters() {
   state.firms = firmList().map((firm) => firm.id);
   state.strategy = "";
   state.event = "all";
-  state.dateMode = "30";
+  state.dateMode = "7";
   state.start = "";
   state.end = "";
   state.exactDate = todayKey();
